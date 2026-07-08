@@ -1,6 +1,6 @@
 # Project Scope — AWS Bedrock Agent ↔ Oracle EBS via MCP Server
 
-**Author:** vamshikrushna.kandala@cesltd.com
+**Author:** vamshikrushna.kandala@test.com
 **Date:** 2026-07-07
 **Status:** Draft v1
 
