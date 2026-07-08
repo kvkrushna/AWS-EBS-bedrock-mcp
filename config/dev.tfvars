@@ -13,7 +13,7 @@ default_tags = {
   Project     = "ebs-mcp"
   Environment = "dev"
   ManagedBy   = "terraform"
-  Owner       = "vamshikrushna.kandala@cesltd.com"
+  Owner       = "vamshikrushna.kandala@test.com"
 }
 
 # --- Network (adjust CIDRs so they don't overlap your existing VPCs / EBS network) ---
