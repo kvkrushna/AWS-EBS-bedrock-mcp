@@ -1,10 +1,15 @@
-output "mcp_endpoint" {
-  description = "MCP server URL — register this as an MCP target in AgentCore Gateway"
-  value       = "${aws_apigatewayv2_stage.default.invoke_url}/mcp"
+output "mcp_lambda_arn" {
+  description = "Tool Lambda ARN — register as the AgentCore Gateway target"
+  value       = aws_lambda_function.mcp.arn
+}
+
+output "gateway_invocation_role_arn" {
+  description = "IAM role the AgentCore Gateway assumes to invoke the tool Lambda"
+  value       = aws_iam_role.gateway_invoke.arn
 }
 
 output "lambda_function_name" {
-  description = "Name of the MCP server Lambda"
+  description = "Name of the tool Lambda"
   value       = aws_lambda_function.mcp.function_name
 }
 
