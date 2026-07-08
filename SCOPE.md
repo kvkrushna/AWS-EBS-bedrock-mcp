@@ -19,6 +19,7 @@ User Prompt  ──►  Bedrock Agent  ──►  Tools  ──►  MCP Server (
                        └──────────────── response / result ◄────────────────┘
 ```
 
+
 ---
 
 ## 2. In Scope
