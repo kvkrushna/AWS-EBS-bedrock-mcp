@@ -17,6 +17,9 @@ test("resolveTool returns the registered tools", () => {
   assert.equal(resolveTool("EbsTools___get_supplier").name, "get_supplier");
   assert.equal(resolveTool("get_invoice_status").name, "get_invoice_status");
   assert.equal(resolveTool("get_purchase_order").name, "get_purchase_order");
+  assert.equal(resolveTool("EbsTools___get_inventory_onhand").name, "get_inventory_onhand");
+  assert.equal(resolveTool("get_gl_balance").name, "get_gl_balance");
+  assert.equal(resolveTool("EbsTools___get_employee").name, "get_employee");
 });
 
 test("resolveTool throws on unknown tool", () => {

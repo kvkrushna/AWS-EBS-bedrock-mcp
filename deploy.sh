@@ -68,8 +68,15 @@ TARGET_NAME="EbsTools"
 GATEWAY_AUTH_TYPE="AWS_IAM"
 
 # Bedrock agent settings (override AGENT_MODEL_ID for your region's model).
+# Default: Amazon Nova Pro. Previously Claude:
+#   AGENT_MODEL_ID=anthropic.claude-3-5-sonnet-20241022-v2:0
+# Override before deploy (PowerShell):
+#   $env:AGENT_MODEL_ID = "apac.amazon.nova-pro-v1:0"
+# Override before deploy (bash):
+#   export AGENT_MODEL_ID=apac.amazon.nova-pro-v1:0
 AGENT_NAME="ebs-mcp-agent-${ENV}"
-AGENT_MODEL_ID="${AGENT_MODEL_ID:-anthropic.claude-3-5-sonnet-20241022-v2:0}"
+# Nova Pro requires an inference profile ID in ap-south-1 (not raw foundation-model ID).
+AGENT_MODEL_ID="${AGENT_MODEL_ID:-apac.amazon.nova-pro-v1:0}"
 AGENT_PROMPT_FILE="${ROOT_DIR}/agent/agent-prompt.txt"
 
 # --------------------------------------------------------------------------
@@ -186,40 +193,30 @@ put_secret() {
 # in agent/agent-instructions.md.
 # --------------------------------------------------------------------------
 create_gateway() {
-  local profile region role_arn lambda_arn tools_json target_config gateway_id
+  local profile region role_arn lambda_arn gateway_id
   profile="$(tfvar aws_profile)"
   region="$(tfvar aws_region)"
-
-  require_cli_cmd bedrock-agentcore-control create-gateway
-  require_cli_cmd bedrock-agentcore-control create-gateway-target
   [[ -f "$GATEWAY_TOOLS_FILE" ]] || die "Missing tool schema file: $GATEWAY_TOOLS_FILE"
 
   role_arn="$(tf output -raw gateway_invocation_role_arn)"
   lambda_arn="$(tf output -raw mcp_lambda_arn)"
+  local id_file="${INFRA_DIR}/build/gateway-id.txt"
 
-  log "Creating AgentCore MCP Gateway '${GATEWAY_NAME}'"
-  gateway_id="$(awsrun bedrock-agentcore-control create-gateway \
-    --profile "$profile" --region "$region" \
-    --name "$GATEWAY_NAME" \
+  log "Creating AgentCore MCP Gateway '${GATEWAY_NAME}' (via scripts/agentcore_ops.py)"
+  python "${ROOT_DIR}/scripts/agentcore_ops.py" create-gateway \
+    --gateway-name "$GATEWAY_NAME" \
     --role-arn "$role_arn" \
-    --protocol-type MCP \
+    --lambda-arn "$lambda_arn" \
+    --tools-file "$GATEWAY_TOOLS_FILE" \
+    --id-file "$id_file" \
+    --target-name "$TARGET_NAME" \
     --authorizer-type "$GATEWAY_AUTH_TYPE" \
-    --query 'gatewayId' --output text)"
+    --region "$region" \
+    --profile "$profile"
+
+  gateway_id="$(cat "$id_file")"
   echo "  gatewayId=${gateway_id}"
-
-  log "Registering Lambda tool target '${TARGET_NAME}' (${lambda_arn})"
-  tools_json="$(cat "$GATEWAY_TOOLS_FILE")"
-  target_config="$(printf '{"mcp":{"lambda":{"lambdaArn":"%s","toolSchema":{"inlinePayload":%s}}}}' \
-    "$lambda_arn" "$tools_json")"
-
-  awsrun bedrock-agentcore-control create-gateway-target \
-    --profile "$profile" --region "$region" \
-    --gateway-identifier "$gateway_id" \
-    --name "$TARGET_NAME" \
-    --target-configuration "$target_config" >/dev/null
-
-  echo "  Target registered. Attach gateway '${gateway_id}' to your Bedrock agent"
-  echo "  as its tool source (see agent/agent-instructions.md §2)."
+  echo "  Attach gateway '${gateway_id}' to your Bedrock agent (see agent/agent-instructions.md §2)."
 }
 
 # --------------------------------------------------------------------------
@@ -231,33 +228,29 @@ create_gateway() {
 # against `aws bedrock-agent help` for your CLI version.
 # --------------------------------------------------------------------------
 create_agent() {
-  local profile region role_arn guardrail_id guardrail_ver instruction agent_id
+  local profile region role_arn guardrail_id guardrail_ver agent_id
   profile="$(tfvar aws_profile)"
   region="$(tfvar aws_region)"
-
-  require_cli_cmd bedrock-agent create-agent
   [[ -f "$AGENT_PROMPT_FILE" ]] || die "Missing agent prompt file: $AGENT_PROMPT_FILE"
 
   role_arn="$(tf output -raw agent_role_arn)"
   guardrail_id="$(tf output -raw guardrail_id)"
   guardrail_ver="$(tf output -raw guardrail_version)"
-  instruction="$(cat "$AGENT_PROMPT_FILE")"
 
   log "Creating Bedrock agent '${AGENT_NAME}' (model ${AGENT_MODEL_ID})"
-  agent_id="$(awsrun bedrock-agent create-agent \
-    --profile "$profile" --region "$region" \
+  python "${ROOT_DIR}/scripts/agentcore_ops.py" create-agent \
     --agent-name "$AGENT_NAME" \
-    --agent-resource-role-arn "$role_arn" \
-    --foundation-model "$AGENT_MODEL_ID" \
-    --instruction "$instruction" \
-    --guardrail-configuration "$(printf '{"guardrailIdentifier":"%s","guardrailVersion":"%s"}' "$guardrail_id" "$guardrail_ver")" \
-    --query 'agent.agentId' --output text)"
-  echo "  agentId=${agent_id}"
+    --role-arn "$role_arn" \
+    --model-id "$AGENT_MODEL_ID" \
+    --guardrail-id "$guardrail_id" \
+    --guardrail-version "$guardrail_ver" \
+    --prompt-file "$AGENT_PROMPT_FILE" \
+    --region "$region" \
+    --profile "$profile"
 
-  echo "  Agent created with guardrail ${guardrail_id}:${guardrail_ver}."
-  echo "  Next: attach the AgentCore Gateway '${GATEWAY_NAME}' as the agent's MCP"
-  echo "  tool source, then 'aws bedrock-agent prepare-agent --agent-id ${agent_id}'"
-  echo "  (see agent/agent-instructions.md §2)."
+  echo "  Next: attach the AgentCore Gateway as the agent's MCP tool source,"
+  echo "  then: python scripts/agentcore_ops.py prepare-agent --agent-id <id> --region $region --profile $profile"
+  echo "  then: python scripts/agentcore_ops.py publish-agent --agent-id <id> --region $region --profile $profile"
 }
 
 # --------------------------------------------------------------------------
@@ -308,7 +301,8 @@ case "$ACTION" in
 
 Next steps:
   1. ./deploy.sh --env ${ENV} --action secret     # store EBS credentials
-  2. Give ALL 'nat_allowlist_ips' (above) to the EBS/ISG firewall team to allow-list.
+  2. If enable_vpc=true, give ALL 'nat_allowlist_ips' to the EBS/ISG firewall team.
+     (Skipped when enable_vpc=false — Lambda egress IP is not fixed.)
   3. ./deploy.sh --env ${ENV} --action gateway    # (re)create the MCP Gateway if it was skipped
   4. ./deploy.sh --env ${ENV} --action agent      # create the Bedrock agent + guardrail
   5. ./deploy.sh --env ${ENV} --action verify     # test the Lambda → EBS path

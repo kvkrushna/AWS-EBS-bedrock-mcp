@@ -21,15 +21,36 @@ data "aws_iam_policy_document" "agent_assume" {
 }
 
 data "aws_iam_policy_document" "agent" {
+  # Cross-region inference (e.g. apac.amazon.nova-pro-v1:0) requires access to the
+  # profile plus foundation models in every destination region listed in the profile.
   statement {
-    sid       = "InvokeModel"
-    actions   = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
-    resources = ["arn:aws:bedrock:${var.aws_region}::foundation-model/*"]
+    sid = "InvokeModel"
+    actions = [
+      "bedrock:InvokeModel",
+      "bedrock:InvokeModelWithResponseStream",
+      "bedrock:GetInferenceProfile",
+      "bedrock:ListInferenceProfiles",
+      "bedrock:UseInferenceProfile",
+    ]
+    resources = concat(
+      [
+        "arn:aws:bedrock:${var.aws_region}:${data.aws_caller_identity.current.account_id}:inference-profile/*",
+      ],
+      [
+        for region in var.agent_inference_regions :
+        "arn:aws:bedrock:${region}::foundation-model/*"
+      ],
+    )
   }
   statement {
     sid       = "ApplyGuardrail"
     actions   = ["bedrock:ApplyGuardrail"]
     resources = [aws_bedrock_guardrail.main.guardrail_arn]
+  }
+  statement {
+    sid       = "InvokeToolLambda"
+    actions   = ["lambda:InvokeFunction"]
+    resources = [aws_lambda_function.mcp.arn]
   }
 }
 

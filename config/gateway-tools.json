@@ -8,6 +8,10 @@
         "supplierNumber": { "type": "string", "description": "Exact supplier/vendor number" },
         "supplierName": { "type": "string", "description": "Full or partial supplier name" }
       },
+      "anyOf": [
+        { "required": ["supplierNumber"] },
+        { "required": ["supplierName"] }
+      ],
       "additionalProperties": false
     }
   },
@@ -74,6 +78,10 @@
         "employeeNumber": { "type": "string", "description": "Exact employee number" },
         "employeeName": { "type": "string", "description": "Full or partial employee name" }
       },
+      "anyOf": [
+        { "required": ["employeeNumber"] },
+        { "required": ["employeeName"] }
+      ],
       "additionalProperties": false
     }
   }

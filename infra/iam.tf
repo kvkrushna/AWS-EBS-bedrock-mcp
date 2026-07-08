@@ -17,8 +17,18 @@ resource "aws_iam_role" "lambda" {
   assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
 }
 
-# VPC networking (ENIs) + basic CloudWatch Logs.
+# CloudWatch Logs (default Lambda networking).
+resource "aws_iam_role_policy_attachment" "lambda_basic" {
+  count = var.enable_vpc ? 0 : 1
+
+  role       = aws_iam_role.lambda.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
+
+# VPC networking (ENIs) + CloudWatch Logs when the Lambda runs in a VPC.
 resource "aws_iam_role_policy_attachment" "lambda_vpc" {
+  count = var.enable_vpc ? 1 : 0
+
   role       = aws_iam_role.lambda.name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
 }

@@ -23,8 +23,13 @@ output "ebs_secret_arn" {
 }
 
 output "nat_allowlist_ips" {
-  description = "ALL NAT gateway public IPs — give every one to the EBS/ISG firewall team to allow-list"
+  description = "NAT gateway public IPs for EBS firewall allow-listing (empty when enable_vpc = false)"
   value       = aws_eip.nat[*].public_ip
+}
+
+output "enable_vpc" {
+  description = "Whether the stack deployed VPC + NAT and runs the Lambda in private subnets"
+  value       = var.enable_vpc
 }
 
 output "agent_role_arn" {
@@ -46,9 +51,9 @@ output "dashboard_name" {
 }
 
 output "vpc_id" {
-  value = aws_vpc.main.id
+  value = var.enable_vpc ? aws_vpc.main[0].id : null
 }
 
 output "private_subnet_ids" {
-  value = aws_subnet.private[*].id
+  value = var.enable_vpc ? aws_subnet.private[*].id : []
 }

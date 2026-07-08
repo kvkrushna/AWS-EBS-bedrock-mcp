@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "pretest": "tsc --outDir dist-test --module commonjs --target ES2022 --esModuleInterop --skipLibCheck --resolveJsonModule",
     "test": "node --test \"dist-test/**/*.test.js\"",
-    "posttest": "rm -rf dist-test"
+    "posttest": "node -e \"require('fs').rmSync('dist-test',{recursive:true,force:true})\""
   },
   "dependencies": {},
   "devDependencies": {

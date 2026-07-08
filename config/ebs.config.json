@@ -1,0 +1,8 @@
+{
+  "ebs_base_url": "https://mock-ebs.local",
+  "ebs_rest_context": "/webservices/rest",
+  "ebs_mock": true,
+  "ebs_auth_type": "basic",
+  "ebs_username": "ebs-mock-user",
+  "notes": "Dev mock EBS config. Username/password are stored in Secrets Manager (ebs-mcp/dev/ebs-credentials). With ebs_mock=true the Lambda returns fixture data and does not call this URL."
+}

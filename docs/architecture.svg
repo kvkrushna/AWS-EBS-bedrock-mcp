@@ -75,12 +75,12 @@
 
   <!-- ===================== Lambda tool target ===================== -->
   <g>
-    <rect x="430" y="404" width="188" height="118" class="box" fill="#eaf5ef" stroke="#3aa06a"/>
-    <text x="524" y="432" text-anchor="middle" class="svc">AWS LAMBDA · AGENTCORE TARGET</text>
-    <text x="524" y="456" text-anchor="middle" class="lbl">EBS Tool Functions</text>
-    <text x="524" y="478" text-anchor="middle" class="lbl2">Node.js / TypeScript</text>
-    <text x="524" y="494" text-anchor="middle" class="lbl2">get_supplier · get_invoice_status</text>
-    <text x="524" y="510" text-anchor="middle" class="lbl2">get_purchase_order</text>
+    <rect x="400" y="396" width="248" height="134" class="box" fill="#eaf5ef" stroke="#3aa06a"/>
+    <text x="524" y="424" text-anchor="middle" class="svc">AWS LAMBDA · AGENTCORE TARGET</text>
+    <text x="524" y="448" text-anchor="middle" class="lbl">EBS Tool Functions</text>
+    <text x="524" y="470" text-anchor="middle" class="lbl2">Node.js / TypeScript · 6 read-only tools</text>
+    <text x="524" y="488" text-anchor="middle" class="lbl2">get_supplier · get_invoice_status · get_purchase_order</text>
+    <text x="524" y="504" text-anchor="middle" class="lbl2">get_inventory_onhand · get_gl_balance · get_employee</text>
   </g>
 
   <!-- ===================== Secrets Manager ===================== -->
@@ -134,12 +134,12 @@
   <text x="516" y="392" class="svc" fill="#3aa06a">invoke (IAM)</text>
 
   <!-- Lambda -> Secrets (fetch creds) -->
-  <path class="flowb" d="M618 435 L768 405" marker-end="url(#arrow)"/>
+  <path class="flowb" d="M648 435 L768 405" marker-end="url(#arrow)"/>
   <text x="662" y="404" class="svc" fill="#d05a5a">get creds</text>
 
   <!-- 4 Lambda -> NAT -->
-  <path class="flow" d="M618 495 L768 510" marker-end="url(#arrow)"/>
-  <circle cx="700" cy="496" r="10" fill="#8a5fd0"/><text x="700" y="500" text-anchor="middle" class="num">4</text>
+  <path class="flow" d="M648 505 L768 510" marker-end="url(#arrow)"/>
+  <circle cx="710" cy="502" r="10" fill="#8a5fd0"/><text x="710" y="506" text-anchor="middle" class="num">4</text>
 
   <!-- 5 NAT -> EBS (public internet) -->
   <path class="flow" d="M900 500 L998 490" marker-end="url(#arrow)"/>
@@ -151,7 +151,7 @@
   <text x="720" y="316" class="svc" fill="#9aa7b4">response ← structured JSON</text>
 
   <!-- logs to cloudwatch -->
-  <path class="flowb" d="M524 522 L560 598" marker-end="url(#arrow)"/>
+  <path class="flowb" d="M524 530 L560 598" marker-end="url(#arrow)"/>
 
   <!-- ===================== Legend ===================== -->
   <g>

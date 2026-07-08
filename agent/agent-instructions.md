@@ -17,10 +17,11 @@ After `terraform apply`, use these outputs:
 | `mcp_lambda_arn` | The Gateway **target** (the Lambda to invoke) |
 | `gateway_invocation_role_arn` | IAM role the Gateway assumes to invoke it |
 
-Create a Gateway with an MCP protocol, then add a **Lambda target**. Register one
-tool per EBS operation, each with the name + inputSchema that matches the tool in
-`lambdas/src/tools/`. Outline (fill in your identifiers; verify against current
-`aws bedrock-agentcore` CLI/SDK, which is evolving):
+Create a Gateway with an MCP protocol, then add a **Lambda target**. Tool names and
+`inputSchema` values must match `lambdas/src/tools/*` — the canonical gateway
+registration file is `config/gateway-tools.json` (all six Phase-1 tools). Outline
+(fill in your identifiers; verify against current `aws bedrock-agentcore` CLI/SDK,
+which is evolving):
 
 ```bash
 # a) Create the gateway (MCP protocol, inbound auth = IAM or JWT)
@@ -29,17 +30,14 @@ aws bedrock-agentcore-control create-gateway \
   --role-arn "$GATEWAY_INVOCATION_ROLE_ARN" \
   --protocol-type MCP
 
-# b) Add the Lambda target, declaring the tool schemas
+# b) Add the Lambda target — use config/gateway-tools.json for the tool schemas
 aws bedrock-agentcore-control create-gateway-target \
   --gateway-identifier "$GATEWAY_ID" \
   --name EbsTools \
   --target-configuration '{ "mcp": { "lambda": {
       "lambdaArn": "'"$MCP_LAMBDA_ARN"'",
-      "toolSchema": { "inlinePayload": [
-        { "name": "get_supplier",       "description": "...", "inputSchema": { ... } },
-        { "name": "get_invoice_status", "description": "...", "inputSchema": { ... } },
-        { "name": "get_purchase_order", "description": "...", "inputSchema": { ... } }
-      ] } } } }'
+      "toolSchema": { "inlinePayload": '"$(cat config/gateway-tools.json)"' }
+    } } }'
 ```
 
 The Gateway passes the tool name to the Lambda as
@@ -64,8 +62,17 @@ agent discovers the tools from the Gateway automatically.
 
 ## Foundation model
 
-Claude on Bedrock (see [claude-api] for current model ids). Enable model access
-in the deployment region first.
+Amazon Nova on Bedrock (default: `apac.amazon.nova-pro-v1:0` inference profile in
+`deploy.sh`; also
+available in ap-south-1: `amazon.nova-lite-v1:0`, `amazon.nova-micro-v1:0`,
+`amazon.nova-2-lite-v1:0`). Enable model access in the deployment region first.
+
+Override before `./deploy.sh --action agent` (PowerShell):
+
+```powershell
+# $env:AGENT_MODEL_ID = "anthropic.claude-3-5-sonnet-20241022-v2:0"  # previous default
+$env:AGENT_MODEL_ID = "apac.amazon.nova-pro-v1:0"
+```
 
 ## Available tools
 

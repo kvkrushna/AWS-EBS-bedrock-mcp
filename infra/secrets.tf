@@ -17,7 +17,7 @@ resource "aws_secretsmanager_secret" "ebs" {
 # Subsequent manual updates are ignored by Terraform.
 resource "aws_secretsmanager_secret_version" "ebs_placeholder" {
   secret_id     = aws_secretsmanager_secret.ebs.id
-  secret_string = jsonencode({ username = "REPLACE_ME", password = "REPLACE_ME" })
+  secret_string = jsonencode({ username = "ebs-mock-user", password = "ebs-mock-password-dev" })
 
   lifecycle {
     ignore_changes = [secret_string]

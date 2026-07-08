@@ -53,3 +53,11 @@ resource "aws_lambda_permission" "agentcore" {
   principal      = "bedrock-agentcore.amazonaws.com"
   source_account = data.aws_caller_identity.current.account_id
 }
+
+resource "aws_lambda_permission" "bedrock_agent" {
+  statement_id  = "AllowBedrockAgentInvoke"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.mcp.function_name
+  principal     = "bedrock.amazonaws.com"
+  source_arn    = "arn:aws:bedrock:${var.aws_region}:${data.aws_caller_identity.current.account_id}:agent/*"
+}

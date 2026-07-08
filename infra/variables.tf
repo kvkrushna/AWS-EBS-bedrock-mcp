@@ -27,6 +27,12 @@ variable "default_tags" {
   default     = {}
 }
 
+variable "enable_vpc" {
+  description = "Deploy VPC + NAT and run the tool Lambda in private subnets. When false, Lambda uses default networking (no stable egress IP for EBS allow-listing)."
+  type        = bool
+  default     = false
+}
+
 variable "vpc_cidr" {
   description = "CIDR block for the VPC"
   type        = string
@@ -46,6 +52,12 @@ variable "public_subnet_cidrs" {
 variable "private_subnet_cidrs" {
   description = "CIDR blocks for private subnets (Lambda)"
   type        = list(string)
+}
+
+variable "ebs_mock" {
+  description = "When true, Lambda returns mock EBS fixture data (no real ISG calls)"
+  type        = bool
+  default     = false
 }
 
 variable "ebs_base_url" {
@@ -117,6 +129,19 @@ variable "enable_cloudtrail" {
   description = "Create a CloudTrail for the stack (false if an org trail covers it)"
   type        = bool
   default     = true
+}
+
+variable "agent_inference_regions" {
+  description = "Bedrock regions whose foundation models the agent role may invoke (required for cross-region inference profiles such as apac.amazon.nova-pro-v1:0)"
+  type        = list(string)
+  default = [
+    "ap-south-1",
+    "ap-southeast-1",
+    "ap-southeast-2",
+    "ap-northeast-1",
+    "ap-northeast-2",
+    "ap-northeast-3",
+  ]
 }
 
 locals {
