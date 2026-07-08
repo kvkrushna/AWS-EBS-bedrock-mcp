@@ -1,0 +1,80 @@
+[
+  {
+    "name": "get_supplier",
+    "description": "Look up an Oracle EBS supplier (vendor) by supplier number or name. Returns supplier header details including sites and payment terms.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "supplierNumber": { "type": "string", "description": "Exact supplier/vendor number" },
+        "supplierName": { "type": "string", "description": "Full or partial supplier name" }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_invoice_status",
+    "description": "Get the status of an Oracle EBS Payables (AP) invoice — validation status, holds, approval, and payment status — by invoice number and supplier.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "invoiceNumber": { "type": "string", "description": "Supplier invoice number" },
+        "supplierNumber": { "type": "string", "description": "Supplier/vendor number" }
+      },
+      "required": ["invoiceNumber"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_purchase_order",
+    "description": "Get an Oracle EBS Purchasing (PO) document — header, lines, shipments and approval status — by PO number.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "poNumber": { "type": "string", "description": "Purchase order number" },
+        "operatingUnit": { "type": "string", "description": "Operating unit / org, if ambiguous" }
+      },
+      "required": ["poNumber"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_inventory_onhand",
+    "description": "Get Oracle EBS Inventory (INV) on-hand quantity for an item, optionally scoped to an inventory organization or subinventory.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "itemNumber": { "type": "string", "description": "Inventory item number" },
+        "organizationCode": { "type": "string", "description": "Inventory org code, e.g. M1" },
+        "subinventory": { "type": "string", "description": "Subinventory code, if scoping" }
+      },
+      "required": ["itemNumber"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_gl_balance",
+    "description": "Get an Oracle EBS General Ledger (GL) account balance for a given accounting period and ledger. Returns period-to-date and year-to-date balances.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "account": { "type": "string", "description": "GL account combination or code" },
+        "period": { "type": "string", "description": "Accounting period, e.g. JAN-26" },
+        "ledger": { "type": "string", "description": "Ledger name, if ambiguous" }
+      },
+      "required": ["account", "period"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "get_employee",
+    "description": "Look up an Oracle EBS HR employee by employee number or name. Returns core person details (name, org, position, supervisor).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "employeeNumber": { "type": "string", "description": "Exact employee number" },
+        "employeeName": { "type": "string", "description": "Full or partial employee name" }
+      },
+      "additionalProperties": false
+    }
+  }
+]

@@ -13,10 +13,10 @@ Build a conversational AI agent on **Amazon Bedrock** that lets business users q
 **Interaction flow:**
 
 ```
-User Prompt  ──►  Bedrock Agent  ──►  Tools  ──►  MCP Server (AWS)  ──►  Oracle EBS
-   (NL)          (reason/plan)     (schema)      (protocol adapter)     (REST/SOAP)
-                       ▲                                                     │
-                       └──────────────── response / result ◄────────────────┘
+User Prompt ─► Bedrock Agent ─► AgentCore Gateway ─► Lambda tool target ─► Oracle EBS
+   (NL)        (reason/plan)     (MCP + auth)         (EBS logic, VPC)      (ISG REST)
+                     ▲                                                          │
+                     └──────────────────── response / result ◄─────────────────┘
 ```
 
 
@@ -26,7 +26,7 @@ User Prompt  ──►  Bedrock Agent  ──►  Tools  ──►  MCP Server (
 
 - A Bedrock agent (foundation model + instructions) that interprets user prompts and decides which tool(s) to call.
 - An MCP server, deployed entirely within the AWS environment, that publishes EBS operations as MCP tools.
-- Secure connectivity from AWS to Oracle EBS (whether EBS runs on-prem, on OCI, or on EC2).
+- Secure connectivity from AWS to Oracle EBS over ISG REST (EBS is external to the VPC; reached over the public internet with NAT-IP allow-listing).
 - Authentication, authorization, and auditing across all hops.
 - A defined initial set of EBS use cases (see §5).
 
@@ -47,18 +47,24 @@ User Prompt  ──►  Bedrock Agent  ──►  Tools  ──►  MCP Server (
 |-------|-----------|--------------------|----------------|
 | Model | Foundation model | Amazon Bedrock (Claude on Bedrock) | Natural-language reasoning, tool selection |
 | Agent | Agent orchestration | Bedrock AgentCore / Bedrock Agents | Prompt handling, planning, tool invocation, memory |
-| Tool bridge | MCP Gateway | Bedrock AgentCore Gateway (or custom) | Translate agent tool calls ↔ MCP protocol |
-| MCP server | EBS MCP server | ECS Fargate / Lambda | Expose EBS operations as MCP tools |
-| Integration | EBS adapter | REST client / OIC | Call EBS REST (ISG) or Integration Cloud APIs |
-| Data source | Oracle EBS | On-prem / OCI / EC2 | System of record |
+| MCP / tool bridge | MCP Gateway | Bedrock AgentCore Gateway | Implements MCP protocol, inbound auth, tool schemas; invokes the tool Lambda |
+| Tool backend | EBS tool functions | AWS Lambda (Node.js/TS, in VPC) | Hold EBS logic; invoked by the Gateway as a Lambda target |
+| Integration | EBS adapter | ISG REST client | Call EBS Integrated SOA Gateway REST services |
+| Data source | Oracle EBS | External to VPC (ISG REST over internet) | System of record |
 
-### 4.2 MCP Server hosting options (decision needed)
+### 4.2 MCP hosting decision
 
-1. **ECS Fargate (recommended)** — long-running container, good for stateful MCP sessions (streamable HTTP / SSE), scales horizontally, sits in a private subnet.
-2. **AWS Lambda** — cheapest, but cold starts and 15-min limit; best only for stateless request/response tools.
-3. **Bedrock AgentCore Runtime** — managed hosting for the agent + MCP tools; least ops overhead if we stay inside the AgentCore ecosystem.
+> **Decision (v1):** **Amazon Bedrock AgentCore Gateway + AWS Lambda tool targets.**
+> We do **not** write an MCP server — the Gateway implements the MCP protocol,
+> inbound auth (IAM/JWT), transport, and tool discovery. Our EBS logic lives in a
+> plain Node.js/TypeScript **Lambda** that the Gateway invokes as a Lambda target.
+> The Lambda stays **in the VPC behind NAT** so the allow-listed NAT IP is used to
+> reach EBS (a direct OpenAPI-to-ISG target would egress from Gateway-managed
+> infrastructure with a non-allow-listable IP). See `infra/` and `lambdas/`.
 
-> **Decision (v1):** Phase 1 is implemented as a **Lambda-hosted MCP server** (Node.js/TypeScript) behind an HTTP API — cheapest path and a good fit for the stateless read-only tools. Registered as an MCP target in AgentCore Gateway. Revisit Fargate if stateful sessions or persistent EBS connection pooling become necessary. See `infra/` and `lambdas/`.
+_Alternatives considered: a custom MCP server on ECS Fargate or Lambda+API Gateway
+(more code, we own the protocol); AgentCore Gateway with an OpenAPI target calling
+ISG directly (least code, but breaks NAT-IP allow-listing). Not selected for v1._
 
 ### 4.3 EBS connectivity options (decision needed)
 
@@ -103,55 +109,55 @@ Each tool has a strict JSON input schema so the agent supplies validated paramet
 
 ## 6. Security & Compliance
 
-- **Identity:** Users authenticate (Cognito / IdP) before reaching the agent; identity propagated as context.
-- **Agent → MCP:** IAM auth / signed requests; MCP Gateway enforces per-tool authorization.
-- **MCP → EBS:** Service account with least-privilege EBS responsibility; credentials in **AWS Secrets Manager**.
-- **Network:** Private subnets, security groups, VPN/Direct Connect; no public EBS exposure.
-- **Data:** Encryption in transit (TLS) and at rest (KMS); PII masking in tool responses where required.
-- **Audit:** CloudTrail + CloudWatch logs of every prompt, tool call, and EBS query; correlate with request IDs.
-- **Guardrails:** Bedrock Guardrails for prompt-injection, PII, and denied-topics filtering.
+- **Identity:** end-user auth (Cognito / IdP) before reaching the agent. _Pending — gateway inbound auth is `AWS_IAM` today; Cognito/IdP not yet wired._
+- **Agent → MCP:** AgentCore Gateway handles inbound auth (IAM/JWT) and per-tool authorization. ✅ IAM.
+- **MCP → EBS:** service account with least-privilege EBS responsibility; credentials in **AWS Secrets Manager**. ✅
+- **Network:** MCP Lambda in **private subnets** with egress via **NAT**; EBS is external and reached over the **public internet** (HTTPS). The NAT Elastic IP(s) are allow-listed on the EBS firewall. No VPN/Direct Connect. ✅
+- **Data:** TLS in transit; **KMS** (customer-managed key) at rest for the secret + logs; **PII masking** in tool responses (Lambda layer) + Guardrail. ✅
+- **Audit:** **CloudTrail** + **CloudWatch** logs with a correlationId per prompt/tool call/EBS request. ✅
+- **Guardrails:** **Bedrock Guardrail** for prompt-injection + PII masking. ✅ _(denied-topics: extend as needed.)_
 
 ---
 
 ## 7. Non-Functional Requirements
 
 - **Latency:** target < 5s end-to-end for simple lookups.
-- **Availability:** MCP server multi-AZ; 99.9% target.
-- **Scalability:** stateless tool design where possible; horizontal scaling on Fargate.
-- **Observability:** structured logging, tracing (X-Ray / OpenTelemetry), dashboards + alarms.
-- **Cost:** monitor Bedrock token usage and EBS API call volume; set budgets/alarms.
+- **Availability:** Lambda across 2 AZs; **NAT per-AZ** (`nat_high_availability`); 99.9% target.
+- **Scalability:** stateless tools; **Lambda concurrency** scales automatically (no servers to scale).
+- **Observability:** structured JSON logging, **X-Ray active tracing**, CloudWatch **dashboard + alarms**. ✅
+- **Cost:** **AWS Budget** with 80%/100% alerts; monitor Bedrock token + EBS call volume. ✅
 
 ---
 
 ## 8. Phases & Milestones
 
-| Phase | Deliverable |
-|-------|-------------|
-| 0 — Foundations | AWS account/VPC, network path to EBS, Secrets Manager, IAM baseline |
-| 1 — MCP server MVP | 2–3 read-only EBS tools on Fargate; validated EBS connectivity |
-| 2 — Bedrock agent | Agent + AgentCore Gateway wired to MCP server; test harness |
-| 3 — Hardening | Guardrails, auth, audit logging, load test |
-| 4 — Expand tools | Full read-only tool set (§5) |
-| 5 — Write-back | Transactional tools (invoice hold release, PO approval, etc.) with approval workflow |
-| 6 — UX | Chat channel integration (web/Slack/Teams) |
+| Phase | Deliverable | Status |
+|-------|-------------|--------|
+| 0 — Foundations | VPC, NAT, Secrets Manager, KMS, IAM baseline (Terraform) | ✅ built |
+| 1 — Tool Lambda MVP | Read-only EBS tools as an AgentCore Lambda target; ISG client | ✅ built (ISG aliases pending) |
+| 2 — Gateway + agent | AgentCore MCP Gateway + Bedrock agent (`deploy.sh gateway`/`agent`) | ✅ scripted (needs a supporting AWS CLI; real ISG aliases) |
+| 3 — Hardening | Guardrail, KMS, X-Ray, alarms/dashboard, CloudTrail, budget | ✅ built (Cognito/IdP auth pending) |
+| 4 — Expand tools | Full 6-tool read-only set (§5) | ✅ built |
+| 5 — Write-back | Transactional tools (hold release, PO approval) + approval workflow | ⬜ future |
+| 6 — UX | Chat channel integration (web/Slack/Teams) | ⬜ future |
 
 ---
 
-## 9. Open Questions / Decisions Needed
+**Resolved:** EBS is **external to the VPC**, reached via **ISG REST** over the public
+internet (§4.3); MCP host = **AgentCore Gateway + Lambda tool targets** (§4.2).
 
-1. Where does EBS run today (on-prem / OCI / EC2)? Determines the network path.
-2. EBS version and whether ISG/REST is already enabled, or if OIC is available.
-3. MCP server host: **Fargate** vs. **AgentCore Runtime**.
-4. Which Bedrock foundation model (Claude on Bedrock recommended).
-5. Identity provider for end-user auth.
-6. Read-only only for GA, or is limited write-back required in phase 1?
-7. Expected user count and query volume (sizing/cost).
+Still open:
+1. **ISG service aliases** — the real deployed aliases/methods (tools use `XX_*_SVC` placeholders) and GET vs. POST per service.
+2. **Foundation model** — confirm the Claude-on-Bedrock model id enabled in the region (`AGENT_MODEL_ID`).
+3. **Identity provider** — Cognito vs. corporate IdP for gateway inbound auth (currently `AWS_IAM`).
+4. Read-only for GA, or limited write-back in an earlier phase?
+5. Expected user count and query volume (sizing/cost).
 
 ---
 
 ## 10. Risks
 
-- EBS network connectivity from AWS is often the longest pole (VPN/Direct Connect lead time).
+- **EBS firewall allow-listing** — every NAT Elastic IP (one per AZ in HA mode) must be allow-listed; coordinate the list with the EBS/network team.
 - EBS API performance/throttling under concurrent agent calls.
-- Prompt injection leading to unintended tool calls — mitigated by guardrails + strict tool schemas + read-only phase 1.
-- MCP protocol/tooling maturity on Bedrock — validate AgentCore Gateway MCP support early.
+- Prompt injection leading to unintended tool calls — mitigated by the Guardrail + strict tool schemas + read-only phase 1.
+- **AgentCore/CLI maturity** — the `bedrock-agentcore-control` / `bedrock-agent` APIs are evolving; `deploy.sh` guards with capability checks + `--dry-run` (min `MIN_AWS_CLI`).

@@ -12,6 +12,7 @@ data "archive_file" "mcp" {
 resource "aws_cloudwatch_log_group" "mcp" {
   name              = "/aws/lambda/${local.name_prefix}-mcp-server"
   retention_in_days = var.log_retention_days
+  kms_key_id        = aws_kms_key.main.arn
 }
 
 resource "aws_lambda_function" "mcp" {
@@ -28,6 +29,10 @@ resource "aws_lambda_function" "mcp" {
   vpc_config {
     subnet_ids         = aws_subnet.private[*].id
     security_group_ids = [aws_security_group.lambda.id]
+  }
+
+  tracing_config {
+    mode = "Active"
   }
 
   environment {

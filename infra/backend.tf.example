@@ -1,0 +1,21 @@
+# --------------------------------------------------------------------------
+# Remote state backend (opt-in). To enable team-safe remote state + locking:
+#
+#   1. Bootstrap the bucket + lock table once (see config/backend.hcl.example).
+#   2. Rename this file:   mv backend.tf.example backend.tf
+#   3. cp ../config/backend.hcl.example ../config/backend.hcl  and fill it in
+#   4. terraform init -backend-config=../config/backend.hcl -migrate-state
+#
+# deploy.sh auto-passes -backend-config when config/backend.hcl exists.
+# --------------------------------------------------------------------------
+
+terraform {
+  backend "s3" {
+    # Values supplied via -backend-config=../config/backend.hcl
+    # bucket         = "..."
+    # key            = "ebs-mcp/dev/terraform.tfstate"
+    # region         = "us-east-1"
+    # dynamodb_table = "..."
+    # encrypt        = true
+  }
+}

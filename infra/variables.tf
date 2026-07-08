@@ -83,6 +83,42 @@ variable "log_retention_days" {
   default     = 30
 }
 
+variable "alarm_email" {
+  description = "Email subscribed to operational alarms + budget alerts (blank = none)"
+  type        = string
+  default     = ""
+}
+
+variable "monthly_budget_usd" {
+  description = "Monthly cost budget (USD); alerts at 80% and 100%"
+  type        = number
+  default     = 200
+}
+
+variable "nat_high_availability" {
+  description = "One NAT gateway per AZ (true) vs a single shared NAT (false, cheaper)"
+  type        = bool
+  default     = true
+}
+
+variable "create_gateway" {
+  description = "Manage the AgentCore MCP Gateway via Terraform (null_resource wrapper)"
+  type        = bool
+  default     = true
+}
+
+variable "gateway_auth_type" {
+  description = "Inbound auth for the Gateway endpoint (AWS_IAM or CUSTOM_JWT)"
+  type        = string
+  default     = "AWS_IAM"
+}
+
+variable "enable_cloudtrail" {
+  description = "Create a CloudTrail for the stack (false if an org trail covers it)"
+  type        = bool
+  default     = true
+}
+
 locals {
   name_prefix = "${var.project}-${var.environment}"
 }

@@ -23,12 +23,23 @@ resource "aws_iam_role_policy_attachment" "lambda_vpc" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
 }
 
-# Read only the EBS secret.
+# X-Ray active tracing (PutTraceSegments / PutTelemetryRecords).
+resource "aws_iam_role_policy_attachment" "lambda_xray" {
+  role       = aws_iam_role.lambda.name
+  policy_arn = "arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess"
+}
+
+# Read only the EBS secret, and decrypt it with the CMK.
 data "aws_iam_policy_document" "lambda_inline" {
   statement {
     sid       = "ReadEbsSecret"
     actions   = ["secretsmanager:GetSecretValue"]
     resources = [aws_secretsmanager_secret.ebs.arn]
+  }
+  statement {
+    sid       = "DecryptWithCmk"
+    actions   = ["kms:Decrypt"]
+    resources = [aws_kms_key.main.arn]
   }
 }
 

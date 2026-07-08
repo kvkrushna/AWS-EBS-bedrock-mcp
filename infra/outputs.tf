@@ -22,9 +22,27 @@ output "ebs_secret_arn" {
   value = aws_secretsmanager_secret.ebs.arn
 }
 
-output "nat_allowlist_ip" {
-  description = "NAT gateway public IP — give this to the EBS/ISG firewall team to allow-list"
-  value       = aws_eip.nat.public_ip
+output "nat_allowlist_ips" {
+  description = "ALL NAT gateway public IPs — give every one to the EBS/ISG firewall team to allow-list"
+  value       = aws_eip.nat[*].public_ip
+}
+
+output "agent_role_arn" {
+  description = "IAM role for the Bedrock agent (used by deploy.sh agent)"
+  value       = aws_iam_role.agent.arn
+}
+
+output "guardrail_id" {
+  description = "Bedrock Guardrail id to attach to the agent"
+  value       = aws_bedrock_guardrail.main.guardrail_id
+}
+
+output "guardrail_version" {
+  value = aws_bedrock_guardrail_version.main.version
+}
+
+output "dashboard_name" {
+  value = aws_cloudwatch_dashboard.main.dashboard_name
 }
 
 output "vpc_id" {

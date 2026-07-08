@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 780" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 800" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif">
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#5b6b7b"/>
@@ -18,13 +18,18 @@
       .num    { font-size: 12px; font-weight: 700; fill: #fff; }
       .zone   { fill: none; stroke-width: 1.6; stroke-dasharray: 7 5; rx: 14; ry: 14; }
       .zlbl   { font-size: 13px; font-weight: 700; letter-spacing: .5px; }
+      .vbadge { font-size: 12px; font-weight: 700; fill: #fff; letter-spacing: .4px; }
     </style>
   </defs>
 
-  <rect width="1240" height="780" fill="#f6f8fa"/>
+  <rect width="1240" height="800" fill="#f6f8fa"/>
 
-  <text x="40" y="52" class="title">Bedrock Agent → MCP Server → Oracle EBS</text>
-  <text x="40" y="76" class="sub">Prompt → Agent → Tools (MCP) → ISG REST · EBS external to VPC · NAT egress allow-listed</text>
+  <text x="40" y="52" class="title">Bedrock Agent → AgentCore Gateway → Oracle EBS</text>
+  <text x="40" y="76" class="sub">Prompt → Agent → MCP Gateway → Lambda tool target → ISG REST · EBS external to VPC · NAT egress allow-listed</text>
+
+  <!-- Version badge -->
+  <rect x="1076" y="34" width="124" height="26" rx="13" ry="13" fill="#2f7fc0"/>
+  <text x="1138" y="51" text-anchor="middle" class="vbadge">v2.0 · 2026-07-08</text>
 
   <!-- ===================== AWS Cloud zone ===================== -->
   <rect x="40" y="110" width="900" height="600" class="zone" stroke="#f0a03c"/>
@@ -60,31 +65,22 @@
 
   <!-- ===================== AgentCore Gateway ===================== -->
   <g>
-    <rect x="360" y="150" width="170" height="120" class="box" fill="#eef4fb" stroke="#3f8fd0"/>
-    <text x="445" y="180" text-anchor="middle" class="svc">BEDROCK AGENTCORE</text>
-    <text x="445" y="205" text-anchor="middle" class="lbl">MCP Gateway</text>
-    <text x="445" y="228" text-anchor="middle" class="lbl2">MCP target registry</text>
-    <text x="445" y="246" text-anchor="middle" class="lbl2">inbound auth (IAM/JWT)</text>
-    <text x="445" y="262" text-anchor="middle" class="lbl2">tool schema exposure</text>
+    <rect x="360" y="150" width="180" height="120" class="box" fill="#eef4fb" stroke="#3f8fd0"/>
+    <text x="450" y="180" text-anchor="middle" class="svc">BEDROCK AGENTCORE</text>
+    <text x="450" y="205" text-anchor="middle" class="lbl">MCP Gateway</text>
+    <text x="450" y="228" text-anchor="middle" class="lbl2">managed MCP protocol</text>
+    <text x="450" y="246" text-anchor="middle" class="lbl2">inbound auth (IAM/JWT)</text>
+    <text x="450" y="262" text-anchor="middle" class="lbl2">tool schemas + discovery</text>
   </g>
 
-  <!-- ===================== API Gateway ===================== -->
+  <!-- ===================== Lambda tool target ===================== -->
   <g>
-    <rect x="384" y="410" width="150" height="100" class="box" fill="#eaf5ef" stroke="#3aa06a"/>
-    <text x="459" y="438" text-anchor="middle" class="svc">API GATEWAY</text>
-    <text x="459" y="461" text-anchor="middle" class="lbl">HTTP API</text>
-    <text x="459" y="483" text-anchor="middle" class="lbl2">POST /mcp</text>
-    <text x="459" y="499" text-anchor="middle" class="lbl2">JSON-RPC 2.0</text>
-  </g>
-
-  <!-- ===================== Lambda MCP Server ===================== -->
-  <g>
-    <rect x="558" y="400" width="140" height="120" class="box" fill="#eaf5ef" stroke="#3aa06a"/>
-    <text x="628" y="428" text-anchor="middle" class="svc">AWS LAMBDA</text>
-    <text x="628" y="450" text-anchor="middle" class="lbl">MCP Server</text>
-    <text x="628" y="470" text-anchor="middle" class="lbl2">Node.js / TypeScript</text>
-    <text x="628" y="486" text-anchor="middle" class="lbl2">tools: supplier,</text>
-    <text x="628" y="502" text-anchor="middle" class="lbl2">invoice, PO</text>
+    <rect x="430" y="404" width="188" height="118" class="box" fill="#eaf5ef" stroke="#3aa06a"/>
+    <text x="524" y="432" text-anchor="middle" class="svc">AWS LAMBDA · AGENTCORE TARGET</text>
+    <text x="524" y="456" text-anchor="middle" class="lbl">EBS Tool Functions</text>
+    <text x="524" y="478" text-anchor="middle" class="lbl2">Node.js / TypeScript</text>
+    <text x="524" y="494" text-anchor="middle" class="lbl2">get_supplier · get_invoice_status</text>
+    <text x="524" y="510" text-anchor="middle" class="lbl2">get_purchase_order</text>
   </g>
 
   <!-- ===================== Secrets Manager ===================== -->
@@ -132,45 +128,41 @@
   <line class="flow" x1="330" y1="210" x2="358" y2="210" marker-end="url(#arrow)"/>
   <circle cx="344" cy="188" r="10" fill="#3f8fd0"/><text x="344" y="192" text-anchor="middle" class="num">2</text>
 
-  <!-- 3 Gateway -> API Gateway (down into VPC) -->
-  <path class="flow" d="M445 270 L445 410" marker-end="url(#arrow)"/>
-  <circle cx="445" cy="345" r="10" fill="#3aa06a"/><text x="445" y="349" text-anchor="middle" class="num">3</text>
-
-  <!-- 4 API Gateway -> Lambda -->
-  <line class="flow" x1="534" y1="460" x2="556" y2="460" marker-end="url(#arrow)"/>
-  <circle cx="545" cy="438" r="10" fill="#3aa06a"/><text x="545" y="442" text-anchor="middle" class="num">4</text>
+  <!-- 3 Gateway -> Lambda (invoke tool target) -->
+  <path class="flow" d="M470 270 C 480 340, 510 350, 518 402" marker-end="url(#arrow)"/>
+  <circle cx="500" cy="338" r="10" fill="#3aa06a"/><text x="500" y="342" text-anchor="middle" class="num">3</text>
+  <text x="516" y="392" class="svc" fill="#3aa06a">invoke (IAM)</text>
 
   <!-- Lambda -> Secrets (fetch creds) -->
-  <path class="flowb" d="M698 430 L768 405" marker-end="url(#arrow)"/>
-  <text x="742" y="400" class="svc" fill="#d05a5a">get creds</text>
+  <path class="flowb" d="M618 435 L768 405" marker-end="url(#arrow)"/>
+  <text x="662" y="404" class="svc" fill="#d05a5a">get creds</text>
 
-  <!-- 5 Lambda -> NAT -->
-  <path class="flow" d="M698 495 L768 510" marker-end="url(#arrow)"/>
-  <circle cx="736" cy="494" r="10" fill="#8a5fd0"/><text x="736" y="498" text-anchor="middle" class="num">5</text>
+  <!-- 4 Lambda -> NAT -->
+  <path class="flow" d="M618 495 L768 510" marker-end="url(#arrow)"/>
+  <circle cx="700" cy="496" r="10" fill="#8a5fd0"/><text x="700" y="500" text-anchor="middle" class="num">4</text>
 
-  <!-- 6 NAT -> EBS (public internet) -->
+  <!-- 5 NAT -> EBS (public internet) -->
   <path class="flow" d="M900 500 L998 490" marker-end="url(#arrow)"/>
-  <circle cx="952" cy="486" r="10" fill="#d9822b"/><text x="952" y="490" text-anchor="middle" class="num">6</text>
+  <circle cx="952" cy="486" r="10" fill="#d9822b"/><text x="952" y="490" text-anchor="middle" class="num">5</text>
   <text x="915" y="470" class="svc" fill="#d9822b">HTTPS · internet</text>
 
   <!-- response path (dashed back) -->
-  <path class="flowb" d="M998 470 C 720 300, 620 300, 705 400" marker-end="url(#arrowBack)"/>
-  <text x="760" y="318" class="svc" fill="#9aa7b4">response ← structured JSON</text>
+  <path class="flowb" d="M998 465 C 740 300, 630 300, 590 400" marker-end="url(#arrowBack)"/>
+  <text x="720" y="316" class="svc" fill="#9aa7b4">response ← structured JSON</text>
 
   <!-- logs to cloudwatch -->
-  <path class="flowb" d="M628 520 L628 598" marker-end="url(#arrow)"/>
+  <path class="flowb" d="M524 522 L560 598" marker-end="url(#arrow)"/>
 
   <!-- ===================== Legend ===================== -->
   <g>
     <text x="980" y="150" class="zlbl" fill="#1b2a38">REQUEST FLOW</text>
     <text x="980" y="176" class="lbl2">1  User submits a prompt</text>
-    <text x="980" y="196" class="lbl2">2  Agent picks a tool</text>
-    <text x="980" y="216" class="lbl2">3  Gateway → HTTP API (MCP)</text>
-    <text x="980" y="236" class="lbl2">4  Invoke MCP server Lambda</text>
-    <text x="980" y="256" class="lbl2">5  Egress via NAT (fixed IP)</text>
-    <text x="980" y="276" class="lbl2">6  Call ISG REST over HTTPS</text>
-    <text x="980" y="300" class="svc" fill="#9aa7b4">— — —  response / credentials / logs</text>
+    <text x="980" y="196" class="lbl2">2  Agent picks a tool (MCP)</text>
+    <text x="980" y="216" class="lbl2">3  Gateway invokes Lambda</text>
+    <text x="980" y="236" class="lbl2">4  Egress via NAT (fixed IP)</text>
+    <text x="980" y="256" class="lbl2">5  Call ISG REST over HTTPS</text>
+    <text x="980" y="284" class="svc" fill="#9aa7b4">— — —  response / credentials / logs</text>
   </g>
 
-  <text x="40" y="748" class="svc">Phase 1 · read-only · Lambda-hosted MCP server</text>
+  <text x="40" y="762" class="svc">Phase 1 · read-only · AgentCore Gateway + Lambda target (no custom MCP server) · v2.0</text>
 </svg>

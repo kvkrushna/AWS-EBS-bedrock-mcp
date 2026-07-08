@@ -30,3 +30,12 @@ ebs_secret_name  = "ebs-mcp/dev/ebs-credentials"
 # --- Lambda sizing ---
 lambda_memory_mb = 512
 lambda_timeout_s = 30
+
+# --- Observability & cost ---
+alarm_email        = ""    # email for CloudWatch alarms + budget alerts (blank = none)
+monthly_budget_usd = 200
+
+# --- High availability ---
+# true = one NAT gateway per AZ (each with its own EIP — allow-list ALL of them).
+# false = single shared NAT (cheaper; one EIP to allow-list).
+nat_high_availability = true

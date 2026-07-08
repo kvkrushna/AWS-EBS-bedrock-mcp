@@ -10,6 +10,7 @@
 resource "aws_secretsmanager_secret" "ebs" {
   name        = var.ebs_secret_name
   description = "Oracle EBS service-account credentials for the MCP server"
+  kms_key_id  = aws_kms_key.main.arn
 }
 
 # Seed an empty placeholder version so the secret is resolvable pre-population.

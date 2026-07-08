@@ -14,4 +14,5 @@ export const config = {
   serverName: process.env.MCP_SERVER_NAME ?? "ebs-mcp-server",
   serverVersion: "0.1.0",
   region: process.env.AWS_REGION ?? "us-east-1",
+  maskPii: process.env.MASK_PII !== "false",
 };
