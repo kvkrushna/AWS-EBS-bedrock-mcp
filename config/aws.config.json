@@ -1,0 +1,6 @@
+{
+  "aws_profile": "REPLACE_ME",
+  "aws_region": "us-east-1",
+  "account_id": "REPLACE_ME",
+  "environment": "dev"
+}

@@ -1,0 +1,6 @@
+{
+  "aws_profile": "your-aws-cli-profile",
+  "aws_region": "us-east-1",
+  "account_id": "000000000000",
+  "environment": "dev"
+}

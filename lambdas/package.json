@@ -1,0 +1,20 @@
+{
+  "name": "ebs-mcp-server",
+  "version": "0.1.0",
+  "description": "MCP server (AWS Lambda) exposing Oracle EBS operations as tools",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "build": "esbuild src/handler.ts --bundle --platform=node --target=node20 --outfile=dist/index.js --external:@aws-sdk/*",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@aws-sdk/client-secrets-manager": "^3.600.0",
+    "@types/aws-lambda": "^8.10.140",
+    "@types/node": "^20.14.0",
+    "esbuild": "^0.23.0",
+    "typescript": "^5.5.0"
+  }
+}

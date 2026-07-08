@@ -1,0 +1,6 @@
+{
+  "ebs_base_url": "https://ebs.internal.example.com:4443",
+  "ebs_rest_context": "/webservices/rest",
+  "ebs_auth_type": "basic",
+  "notes": "Non-secret EBS endpoint reference. The username/password go into Secrets Manager, not here. ebs_rest_context is the ISG REST base path."
+}
