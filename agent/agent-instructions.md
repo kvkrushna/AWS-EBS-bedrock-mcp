@@ -1,80 +1,73 @@
-# Bedrock Agent — configuration notes
+# AgentCore Harness — configuration notes
 
 The EBS tools live in a plain AWS Lambda. **Amazon Bedrock AgentCore Gateway**
-exposes that Lambda as MCP tools — the Gateway implements the MCP protocol,
-inbound auth, and transport; our Lambda only holds EBS logic.
+exposes that Lambda as MCP tools. **AgentCore Harness** (managed orchestration)
+replaces Bedrock Agents Classic — it runs the agent loop, calls the Gateway,
+and invokes tools automatically.
 
 ```
-Bedrock Agent ─► AgentCore Gateway ─► Lambda (tool target, VPC/NAT) ─► EBS ISG
+User ─► AgentCore Harness ─► AgentCore Gateway ─► Lambda (tool target, VPC/NAT) ─► EBS ISG
 ```
 
-## 1. Create the Gateway + Lambda target
+## 1. Deploy order
 
-After `terraform apply`, use these outputs:
+After `terraform apply` (or `./deploy.sh --action apply`):
+
+| Step | Command | What it creates |
+|------|---------|-----------------|
+| 1 | `./deploy.sh --action secret` | EBS credentials in Secrets Manager |
+| 2 | `./deploy.sh --action gateway` | MCP Gateway + Lambda target (auto on apply) |
+| 3 | `./deploy.sh --action harness` | AgentCore Harness wired to the Gateway |
+| 4 | `./deploy.sh --action verify` | Smoke-test Lambda → EBS path |
+| 5 | `./deploy.sh --action invoke` | End-to-end harness test |
+
+Terraform outputs:
 
 | Output | Use |
 |--------|-----|
-| `mcp_lambda_arn` | The Gateway **target** (the Lambda to invoke) |
-| `gateway_invocation_role_arn` | IAM role the Gateway assumes to invoke it |
+| `mcp_lambda_arn` | Gateway Lambda target |
+| `gateway_invocation_role_arn` | IAM role the Gateway assumes to invoke Lambda |
+| `harness_execution_role_arn` | IAM role the Harness assumes for models + Gateway |
+| `guardrail_id` / `guardrail_version` | Enforce via Gateway policy |
 
-Create a Gateway with an MCP protocol, then add a **Lambda target**. Tool names and
-`inputSchema` values must match `lambdas/src/tools/*` — the canonical gateway
-registration file is `config/gateway-tools.json` (all six Phase-1 tools). Outline
-(fill in your identifiers; verify against current `aws bedrock-agentcore` CLI/SDK,
-which is evolving):
+## 2. Harness configuration
+
+The harness is created by `scripts/agentcore_ops.py create-harness` with:
+
+- **Model:** `HARNESS_MODEL_ID` env var (default: `apac.amazon.nova-pro-v1:0`)
+- **System prompt:** `agent/agent-prompt.txt`
+- **Tools:** AgentCore Gateway (`EbsTools` target) attached as `agentcore_gateway` tool
+- **Allowed tools:** `@EbsTools/*` (EBS tools only — no shell/file_operations)
+
+Manual equivalent:
 
 ```bash
-# a) Create the gateway (MCP protocol, inbound auth = IAM or JWT)
-aws bedrock-agentcore-control create-gateway \
-  --name ebs-mcp-gateway \
-  --role-arn "$GATEWAY_INVOCATION_ROLE_ARN" \
-  --protocol-type MCP
-
-# b) Add the Lambda target — use config/gateway-tools.json for the tool schemas
-aws bedrock-agentcore-control create-gateway-target \
-  --gateway-identifier "$GATEWAY_ID" \
-  --name EbsTools \
-  --target-configuration '{ "mcp": { "lambda": {
-      "lambdaArn": "'"$MCP_LAMBDA_ARN"'",
-      "toolSchema": { "inlinePayload": '"$(cat config/gateway-tools.json)"' }
-    } } }'
+aws bedrock-agentcore-control create-harness \
+  --harness-name ebs_mcp_harness_dev \
+  --execution-role-arn "$HARNESS_EXECUTION_ROLE_ARN" \
+  --model '{"bedrockModelConfig":{"modelId":"apac.amazon.nova-pro-v1:0"}}' \
+  --system-prompt '[{"text":"..."}]' \
+  --tools '[{"type":"agentcore_gateway","name":"EbsTools","config":{"agentCoreGateway":{"gatewayArn":"'"$GATEWAY_ARN"'","outboundAuth":{"awsIam":{}}}}}]}' \
+  --allowed-tools '["@EbsTools/*"]'
 ```
 
-The Gateway passes the tool name to the Lambda as
-`context.clientContext.custom.bedrockAgentCoreToolName` (prefixed with the target
-name, e.g. `EbsTools___get_supplier`) — `lambdas/src/dispatch.ts` strips the prefix.
+Invoke:
 
-## 2. Attach the Gateway to the agent
+```bash
+python scripts/agentcore_ops.py invoke-harness \
+  --id-file infra/build/harness-id.txt \
+  --prompt "Look up supplier ACME" \
+  --region ap-south-1 --profile default
+```
 
-Point the Bedrock agent at the Gateway's MCP endpoint as its tool source. The
-agent discovers the tools from the Gateway automatically.
+## System prompt
 
-## Agent instructions (system prompt)
+See `agent/agent-prompt.txt` for the full instructions. Summary:
 
 > You are an Oracle EBS assistant for internal finance and procurement users.
-> Answer questions about suppliers, invoices, and purchase orders by calling the
-> available tools — never invent EBS data. If a tool returns no record, say so
-> plainly. Ask a clarifying question when the user's request is missing a
-> required identifier (e.g. an invoice number). You have read-only access; if a
-> user asks to change data, explain that write operations are not yet supported.
-> Summarize results in business terms and include the key identifiers (supplier
-> number, invoice number, PO number, amounts, status).
+> Answer questions by calling the available tools — never invent EBS data.
 
-## Foundation model
-
-Amazon Nova on Bedrock (default: `apac.amazon.nova-pro-v1:0` inference profile in
-`deploy.sh`; also
-available in ap-south-1: `amazon.nova-lite-v1:0`, `amazon.nova-micro-v1:0`,
-`amazon.nova-2-lite-v1:0`). Enable model access in the deployment region first.
-
-Override before `./deploy.sh --action agent` (PowerShell):
-
-```powershell
-# $env:AGENT_MODEL_ID = "anthropic.claude-3-5-sonnet-20241022-v2:0"  # previous default
-$env:AGENT_MODEL_ID = "apac.amazon.nova-pro-v1:0"
-```
-
-## Available tools
+## Available tools (via Gateway)
 
 | Tool | Purpose |
 |------|---------|
@@ -88,5 +81,14 @@ $env:AGENT_MODEL_ID = "apac.amazon.nova-pro-v1:0"
 ## Guardrails
 
 A Bedrock Guardrail (prompt-injection filtering + PII masking) is provisioned by
-Terraform. Attach it to the agent using the outputs `guardrail_id` and
-`guardrail_version`. See [SCOPE.md](../SCOPE.md) §6 and `infra/guardrail.tf`.
+Terraform. With AgentCore Harness, enforce it via **Gateway policies** rather than
+direct agent attachment. See `infra/guardrail.tf` and [SCOPE.md](../SCOPE.md) §6.
+
+## Foundation model
+
+Override before deploy (PowerShell):
+
+```powershell
+$env:HARNESS_MODEL_ID = "apac.amazon.nova-pro-v1:0"
+./deploy.sh --action harness
+```

@@ -1,6 +1,6 @@
 # Usage Guide
 
-How to configure, deploy, operate, and tear down the Bedrock Agent → AgentCore
+How to configure, deploy, operate, and tear down the AgentCore Harness → AgentCore
 Gateway (MCP) → Oracle EBS stack. See [architecture.svg](architecture.svg) for the
 picture and [../SCOPE.md](../SCOPE.md) for scope/decisions.
 
@@ -40,8 +40,10 @@ Key `dev.tfvars` values: `aws_profile`, `aws_region`, `ebs_base_url`,
 | `plan` | Build + `terraform plan` (preview) |
 | `secret` | Prompt for EBS creds, store in Secrets Manager |
 | `gateway` | (Re)create the AgentCore MCP Gateway + Lambda target |
-| `agent` | Create the Bedrock agent with the guardrail attached |
+| `harness` | Create/update the AgentCore Harness (via deploy.sh script) |
+| `agent` | Deprecated alias for `harness` |
 | `verify` | Test-invoke a tool Lambda as the gateway would (checks the EBS path) |
+| `invoke` | End-to-end invoke via AgentCore Harness |
 | `output` | Print Terraform outputs |
 | `destroy` | Tear the environment down |
 
@@ -50,9 +52,8 @@ Typical first run:
 ```bash
 ./deploy.sh --action apply
 ./deploy.sh --action secret            # store EBS service-account creds
-./deploy.sh --action gateway           # re-run if apply skipped it
-./deploy.sh --action agent             # create the Bedrock agent
 ./deploy.sh --action verify            # smoke-test the tool → EBS path
+./deploy.sh --action invoke            # end-to-end harness test
 ```
 
 Flags: `--env <name>` (targets `config/<name>.tfvars`), `--auto-approve`,
@@ -60,12 +61,12 @@ Flags: `--env <name>` (targets `config/<name>.tfvars`), `--auto-approve`,
 
 ### Dry-run the evolving APIs first
 
-The `gateway`/`agent` actions call the still-evolving `bedrock-agentcore-control`
-/ `bedrock-agent` verbs. Preview the exact commands before running them:
+The `gateway`/`harness` actions call the `bedrock-agentcore-control` APIs via
+`scripts/agentcore_ops.py` (boto3). Preview commands with `--dry-run` if needed:
 
 ```bash
 ./deploy.sh --action gateway --dry-run
-./deploy.sh --action agent   --dry-run
+./deploy.sh --action harness --dry-run
 ```
 
 `deploy.sh` also checks each subcommand exists and warns if your AWS CLI is below
@@ -75,10 +76,8 @@ The `gateway`/`agent` actions call the still-evolving `bedrock-agentcore-control
 
 1. **Allow-list** every IP in the `nat_allowlist_ips` output on the EBS firewall
    (one per AZ in HA mode).
-2. **Attach the gateway** to the agent as its MCP tool source, then
-   `aws bedrock-agent prepare-agent --agent-id <id>` (see
-   [../agent/agent-instructions.md](../agent/agent-instructions.md) §2).
-3. Confirm **Guardrail** is attached (`guardrail_id`/`guardrail_version` outputs).
+2. Confirm the **Harness** is READY (`infra/build/harness-arn.txt` after apply).
+3. Attach **Guardrail** policy to the Gateway if required (`guardrail_id`/`guardrail_version` outputs).
 
 ## 5. Operate
 
@@ -116,7 +115,7 @@ The EBS secret and CloudTrail S3 bucket use `force_destroy`/managed deletion.
 | Symptom | Likely cause / fix |
 |---------|--------------------|
 | `... still contains REPLACE_ME` | Fill in `config/<env>.tfvars` |
-| `no 'bedrock-agentcore-control create-gateway'` | AWS CLI too old — upgrade, or `--dry-run` to inspect |
+| `no 'bedrock-agentcore-control create-gateway'` | AWS CLI too old — use boto3 via `scripts/agentcore_ops.py` |
 | `apply` prints "SKIP: ... create-gateway" | CLI lacks the verb; run `./deploy.sh --action gateway` after upgrading |
 | Tool returns `EBS ISG request failed` | ISG alias/path wrong, creds not set, or NAT IP not allow-listed |
 | Lambda can't read the secret | Run `./deploy.sh --action secret`; check KMS `Decrypt` on the role |

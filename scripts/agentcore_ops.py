@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Cross-platform AgentCore gateway + Bedrock agent helpers (Windows-safe)."""
+"""Cross-platform AgentCore Gateway + agent helpers (Windows-safe)."""
 
 from __future__ import annotations
 
 import argparse
 import json
 import sys
+import time
+import uuid
 from pathlib import Path
 
 import boto3
@@ -37,6 +39,14 @@ def session(profile: str | None, region: str):
     return boto3.Session(region_name=region)
 
 
+def control_client(profile: str | None, region: str):
+    return session(profile, region).client("bedrock-agentcore-control")
+
+
+def runtime_client(profile: str | None, region: str):
+    return session(profile, region).client("bedrock-agentcore")
+
+
 def find_gateway(client, name: str) -> dict | None:
     for item in client.list_gateways().get("items", []):
         if item.get("name") == name:
@@ -44,9 +54,13 @@ def find_gateway(client, name: str) -> dict | None:
     return None
 
 
+def gateway_arn(client, gateway_id: str) -> str:
+    resp = client.get_gateway(gatewayIdentifier=gateway_id)
+    return resp["gatewayArn"]
+
+
 def create_gateway(args: argparse.Namespace) -> None:
-    sess = session(args.profile, args.region)
-    client = sess.client("bedrock-agentcore-control")
+    client = control_client(args.profile, args.region)
     tools = load_tools(Path(args.tools_file))
     build_dir = Path(args.id_file).parent
     build_dir.mkdir(parents=True, exist_ok=True)
@@ -66,6 +80,10 @@ def create_gateway(args: argparse.Namespace) -> None:
         print(f"Created gateway: {gateway_id}")
 
     Path(args.id_file).write_text(gateway_id + "\n", encoding="utf-8")
+    arn = gateway_arn(client, gateway_id)
+    arn_file = Path(args.id_file).with_name("gateway-arn.txt")
+    arn_file.write_text(arn + "\n", encoding="utf-8")
+    print(f"Gateway ARN: {arn}")
 
     targets = client.list_gateway_targets(gatewayIdentifier=gateway_id).get("items", [])
     if any(t.get("name") == args.target_name for t in targets):
@@ -96,7 +114,7 @@ def delete_gateway(args: argparse.Namespace) -> None:
     gateway_id = id_file.read_text(encoding="utf-8").strip()
     if not gateway_id:
         return
-    client = session(args.profile, args.region).client("bedrock-agentcore-control")
+    client = control_client(args.profile, args.region)
     try:
         client.delete_gateway(gatewayIdentifier=gateway_id)
         print(f"Deleted gateway {gateway_id}")
@@ -104,41 +122,100 @@ def delete_gateway(args: argparse.Namespace) -> None:
         print(f"delete-gateway skipped: {err}", file=sys.stderr)
 
 
-def find_agent(client, name: str) -> dict | None:
-    for item in client.list_agents().get("agentSummaries", []):
-        if item.get("agentName") == name:
+def find_harness(client, name: str) -> dict | None:
+    for item in client.list_harnesses().get("harnesses", []):
+        if item.get("harnessName") == name:
             return item
     return None
 
 
-def create_agent(args: argparse.Namespace) -> None:
-    sess = session(args.profile, args.region)
-    client = sess.client("bedrock-agent")
-    instruction = Path(args.prompt_file).read_text(encoding="utf-8")
+def wait_for_harness_ready(client, harness_id: str, timeout_s: int = 180) -> dict:
+    deadline = time.time() + timeout_s
+    while time.time() < deadline:
+        harness = client.get_harness(harnessId=harness_id)["harness"]
+        status = harness.get("status")
+        if status == "READY":
+            return harness
+        if status == "FAILED":
+            raise RuntimeError(
+                f"Harness {harness_id} failed: {harness.get('failureReason', 'unknown')}"
+            )
+        time.sleep(3)
+    raise TimeoutError(f"Harness {harness_id} not READY after {timeout_s}s")
 
-    existing = find_agent(client, args.agent_name)
+
+def harness_tools(gateway_arn_value: str, gateway_tool_name: str) -> list[dict]:
+    return [
+        {
+            "type": "agentcore_gateway",
+            "name": gateway_tool_name,
+            "config": {
+                "agentCoreGateway": {
+                    "gatewayArn": gateway_arn_value,
+                    "outboundAuth": {"awsIam": {}},
+                }
+            },
+        }
+    ]
+
+
+def create_harness(args: argparse.Namespace) -> None:
+    client = control_client(args.profile, args.region)
+    instruction = Path(args.prompt_file).read_text(encoding="utf-8").strip()
+    gateway_id = Path(args.gateway_id_file).read_text(encoding="utf-8").strip()
+    if not gateway_id:
+        raise SystemExit(f"Missing gateway id in {args.gateway_id_file} — run gateway first.")
+
+    gw_arn = gateway_arn(client, gateway_id)
+    tools = harness_tools(gw_arn, args.gateway_tool_name)
+    build_dir = Path(args.id_file).parent
+    build_dir.mkdir(parents=True, exist_ok=True)
+
+    existing = find_harness(client, args.harness_name)
     if existing:
-        print(f"Agent already exists: {existing['agentId']} ({existing.get('agentStatus')})")
+        harness_id = existing["harnessId"]
+        print(f"Harness already exists: {harness_id} — updating configuration")
+        client.update_harness(
+            harnessId=harness_id,
+            model={"bedrockModelConfig": {"modelId": args.model_id}},
+            systemPrompt=[{"text": instruction}],
+            tools=tools,
+            allowedTools=[f"@{args.gateway_tool_name}/*"],
+        )
+    else:
+        resp = client.create_harness(
+            harnessName=args.harness_name,
+            executionRoleArn=args.role_arn,
+            model={"bedrockModelConfig": {"modelId": args.model_id}},
+            systemPrompt=[{"text": instruction}],
+            tools=tools,
+            allowedTools=[f"@{args.gateway_tool_name}/*"],
+        )
+        harness_id = resp["harness"]["harnessId"]
+        print(f"Created harness: {harness_id}")
+
+    harness = wait_for_harness_ready(client, harness_id)
+    Path(args.id_file).write_text(harness_id + "\n", encoding="utf-8")
+    arn_file = Path(args.id_file).with_name("harness-arn.txt")
+    arn_file.write_text(harness["arn"] + "\n", encoding="utf-8")
+    print(f"Harness ARN: {harness['arn']}")
+    print(f"Guardrail {args.guardrail_id} v{args.guardrail_version} — enforce via Gateway policy.")
+
+
+def delete_harness(args: argparse.Namespace) -> None:
+    id_file = Path(args.id_file)
+    if not id_file.exists():
+        print("No harness id file; nothing to delete.")
         return
-
-    resp = client.create_agent(
-        agentName=args.agent_name,
-        agentResourceRoleArn=args.role_arn,
-        foundationModel=args.model_id,
-        instruction=instruction,
-        guardrailConfiguration={
-            "guardrailIdentifier": args.guardrail_id,
-            "guardrailVersion": args.guardrail_version,
-        },
-    )
-    agent_id = resp["agent"]["agentId"]
-    print(f"Created agent: {agent_id}")
-
-
-def prepare_agent(args: argparse.Namespace) -> None:
-    client = session(args.profile, args.region).client("bedrock-agent")
-    client.prepare_agent(agentId=args.agent_id)
-    print(f"Prepared agent {args.agent_id}")
+    harness_id = id_file.read_text(encoding="utf-8").strip()
+    if not harness_id:
+        return
+    client = control_client(args.profile, args.region)
+    try:
+        client.delete_harness(harnessId=harness_id)
+        print(f"Deleted harness {harness_id}")
+    except ClientError as err:
+        print(f"delete-harness skipped: {err}", file=sys.stderr)
 
 
 def verify_lambda(args: argparse.Namespace) -> None:
@@ -159,137 +236,82 @@ def verify_lambda(args: argparse.Namespace) -> None:
     print(payload)
 
 
-def to_bedrock_functions(tools: list[dict]) -> list[dict]:
-    functions = []
-    for tool in tools:
-        schema = tool["inputSchema"]
-        required = set(schema.get("required", []))
-        for clause in schema.get("anyOf", []):
-            required.update(clause.get("required", []))
-        parameters = {}
-        for name, spec in schema.get("properties", {}).items():
-            parameters[name] = {
-                "description": spec.get("description", ""),
-                "type": spec.get("type", "string"),
-                "required": name in required,
-            }
-        functions.append(
-            {
-                "name": tool["name"],
-                "description": tool["description"],
-                "parameters": parameters,
-            }
-        )
-    return functions
+def invoke_harness_e2e(args: argparse.Namespace) -> None:
+    client = runtime_client(args.profile, args.region)
+    control = control_client(args.profile, args.region)
 
+    harness_id = args.harness_id
+    if not harness_id:
+        id_file = Path(args.id_file)
+        if not id_file.exists():
+            raise SystemExit("Provide --harness-id or --id-file with a deployed harness id.")
+        harness_id = id_file.read_text(encoding="utf-8").strip()
 
-def attach_agent_tools(args: argparse.Namespace) -> None:
-    """Wire the tool Lambda to the Bedrock agent via an action group (DRAFT)."""
-    client = session(args.profile, args.region).client("bedrock-agent")
-    tools = load_tools(Path(args.tools_file))
-    existing = client.list_agent_action_groups(
-        agentId=args.agent_id, agentVersion="DRAFT"
-    ).get("actionGroupSummaries", [])
-    if any(g.get("actionGroupName") == args.action_group_name for g in existing):
-        print(f"Action group '{args.action_group_name}' already attached to {args.agent_id}")
-        return
+    harness_arn = args.harness_arn
+    if not harness_arn:
+        arn_file = Path(args.id_file).with_name("harness-arn.txt")
+        if arn_file.exists():
+            harness_arn = arn_file.read_text(encoding="utf-8").strip()
+        else:
+            harness_arn = wait_for_harness_ready(control, harness_id)["arn"]
 
-    client.create_agent_action_group(
-        agentId=args.agent_id,
-        agentVersion="DRAFT",
-        actionGroupName=args.action_group_name,
-        description="Oracle EBS read-only tools (same schemas as AgentCore Gateway target)",
-        actionGroupExecutor={"lambda": args.lambda_arn},
-        actionGroupState="ENABLED",
-        functionSchema={"functions": to_bedrock_functions(tools)},
-    )
-    print(f"Attached action group '{args.action_group_name}' to agent {args.agent_id}")
-
-
-def ensure_agent_alias(client, agent_id: str, alias_name: str) -> str:
-    aliases = client.list_agent_aliases(agentId=agent_id).get("agentAliasSummaries", [])
-    for alias in aliases:
-        if alias.get("agentAliasName") == alias_name:
-            return alias["agentAliasId"]
-    resp = client.create_agent_alias(agentId=agent_id, agentAliasName=alias_name)
-    return resp["agentAlias"]["agentAliasId"]
-
-
-def publish_agent_alias(client, agent_id: str, alias_name: str, timeout_s: int = 120) -> str:
-    """Point alias at a new version from current DRAFT (omitting routingConfiguration)."""
-    import time
-
-    alias_id = ensure_agent_alias(client, agent_id, alias_name)
-    client.update_agent_alias(
-        agentId=agent_id,
-        agentAliasId=alias_id,
-        agentAliasName=alias_name,
-    )
-    deadline = time.time() + timeout_s
-    while time.time() < deadline:
-        alias = client.get_agent_alias(agentId=agent_id, agentAliasId=alias_id)["agentAlias"]
-        if alias.get("agentAliasStatus") == "PREPARED":
-            version = alias.get("routingConfiguration", [{}])[0].get("agentVersion")
-            print(f"Alias '{alias_name}' ({alias_id}) routes to version {version}")
-            return alias_id
-        time.sleep(3)
-    raise TimeoutError(f"Alias {alias_id} not ready after {timeout_s}s")
-
-
-def wait_for_agent_ready(client, agent_id: str, timeout_s: int = 120) -> None:
-    import time
-
-    deadline = time.time() + timeout_s
-    while time.time() < deadline:
-        status = client.get_agent(agentId=agent_id)["agent"]["agentStatus"]
-        if status in {"PREPARED", "NOT_PREPARED"}:
-            return
-        time.sleep(3)
-    raise TimeoutError(f"Agent {agent_id} not ready after {timeout_s}s")
-
-
-def publish_agent(args: argparse.Namespace) -> None:
-    client = session(args.profile, args.region).client("bedrock-agent")
-    wait_for_agent_ready(client, args.agent_id)
-    publish_agent_alias(client, args.agent_id, args.alias_name)
-
-
-def invoke_agent_e2e(args: argparse.Namespace) -> None:
-    import uuid
-
-    agent = session(args.profile, args.region).client("bedrock-agent")
-    runtime = session(args.profile, args.region).client("bedrock-agent-runtime")
-
-    wait_for_agent_ready(agent, args.agent_id)
-    status = agent.get_agent(agentId=args.agent_id)["agent"]["agentStatus"]
-    if status != "PREPARED":
-        agent.prepare_agent(agentId=args.agent_id)
-        wait_for_agent_ready(agent, args.agent_id)
-
-    alias_id = ensure_agent_alias(agent, args.agent_id, args.alias_name)
-    wait_for_agent_ready(agent, args.agent_id)
-
-    session_id = str(uuid.uuid4())
-    print(f"Invoking agent {args.agent_id} (alias {alias_id}), session {session_id}")
+    session_id = args.session_id or str(uuid.uuid4())
+    print(f"Invoking harness {harness_arn}")
+    print(f"Session: {session_id}")
     print(f"Prompt: {args.prompt}\n")
 
-    resp = runtime.invoke_agent(
-        agentId=args.agent_id,
-        agentAliasId=alias_id,
-        sessionId=session_id,
-        inputText=args.prompt,
-        enableTrace=True,
+    resp = client.invoke_harness(
+        harnessArn=harness_arn,
+        runtimeSessionId=session_id,
+        messages=[{"role": "user", "content": [{"text": args.prompt}]}],
     )
 
-    chunks: list[str] = []
-    for event in resp.get("completion", []):
-        if "chunk" in event:
-            part = event["chunk"].get("bytes", b"").decode(errors="replace")
-            chunks.append(part)
-            print(part, end="", flush=True)
+    for event in resp.get("stream", []):
+        if "contentBlockDelta" in event:
+            delta = event["contentBlockDelta"].get("delta", {})
+            if "text" in delta:
+                print(delta["text"], end="", flush=True)
+        elif "runtimeClientError" in event:
+            print(f"\n[error] {event['runtimeClientError'].get('message')}", file=sys.stderr)
         elif "trace" in event and args.show_trace:
             print(f"\n[trace] {json.dumps(event['trace'], default=str)[:500]}...")
     print("\n\n--- done ---")
+
+
+def find_classic_agent(client, name: str) -> dict | None:
+    for item in client.list_agents().get("agentSummaries", []):
+        if item.get("agentName") == name:
+            return item
+    return None
+
+
+def delete_classic_agent(args: argparse.Namespace) -> None:
+    """Remove a Bedrock Agents Classic agent (e.g. ebs-mcp-agent-dev)."""
+    client = session(args.profile, args.region).client("bedrock-agent")
+
+    if args.agent_id:
+        agent_id = args.agent_id
+        agent_name = args.agent_name or agent_id
+    else:
+        found = find_classic_agent(client, args.agent_name)
+        if not found:
+            print(f"No Classic agent named '{args.agent_name}' — nothing to delete.")
+            return
+        agent_id = found["agentId"]
+        agent_name = found["agentName"]
+
+    aliases = client.list_agent_aliases(agentId=agent_id).get("agentAliasSummaries", [])
+    for alias in aliases:
+        alias_id = alias["agentAliasId"]
+        # Bedrock creates a non-deletable test alias placeholder in some accounts.
+        if alias_id == "TSTALIASID":
+            print(f"Skipping test alias '{alias.get('agentAliasName')}' ({alias_id})")
+            continue
+        client.delete_agent_alias(agentId=agent_id, agentAliasId=alias_id)
+        print(f"Deleted alias '{alias.get('agentAliasName')}' ({alias_id})")
+
+    client.delete_agent(agentId=agent_id, skipResourceInUseCheck=True)
+    print(f"Deleted Classic agent '{agent_name}' ({agent_id})")
 
 
 def main() -> None:
@@ -314,22 +336,25 @@ def main() -> None:
     p.add_argument("--profile", default=None)
     p.set_defaults(func=delete_gateway)
 
-    p = sub.add_parser("create-agent")
-    p.add_argument("--agent-name", required=True)
+    p = sub.add_parser("create-harness")
+    p.add_argument("--harness-name", required=True)
     p.add_argument("--role-arn", required=True)
+    p.add_argument("--gateway-id-file", required=True)
+    p.add_argument("--gateway-tool-name", default="EbsTools")
     p.add_argument("--model-id", required=True)
     p.add_argument("--guardrail-id", required=True)
     p.add_argument("--guardrail-version", required=True)
     p.add_argument("--prompt-file", required=True)
+    p.add_argument("--id-file", required=True)
     p.add_argument("--region", required=True)
     p.add_argument("--profile", default=None)
-    p.set_defaults(func=create_agent)
+    p.set_defaults(func=create_harness)
 
-    p = sub.add_parser("prepare-agent")
-    p.add_argument("--agent-id", required=True)
+    p = sub.add_parser("delete-harness")
+    p.add_argument("--id-file", required=True)
     p.add_argument("--region", required=True)
     p.add_argument("--profile", default=None)
-    p.set_defaults(func=prepare_agent)
+    p.set_defaults(func=delete_harness)
 
     p = sub.add_parser("verify-lambda")
     p.add_argument("--function-name", required=True)
@@ -340,30 +365,23 @@ def main() -> None:
     p.add_argument("--profile", default=None)
     p.set_defaults(func=verify_lambda)
 
-    p = sub.add_parser("attach-agent-tools")
-    p.add_argument("--agent-id", required=True)
-    p.add_argument("--lambda-arn", required=True)
-    p.add_argument("--tools-file", required=True)
-    p.add_argument("--action-group-name", default="EbsTools")
-    p.add_argument("--region", required=True)
-    p.add_argument("--profile", default=None)
-    p.set_defaults(func=attach_agent_tools)
-
-    p = sub.add_parser("publish-agent")
-    p.add_argument("--agent-id", required=True)
-    p.add_argument("--alias-name", default="dev")
-    p.add_argument("--region", required=True)
-    p.add_argument("--profile", default=None)
-    p.set_defaults(func=publish_agent)
-
-    p = sub.add_parser("invoke-agent")
-    p.add_argument("--agent-id", required=True)
-    p.add_argument("--alias-name", default="dev")
+    p = sub.add_parser("invoke-harness")
+    p.add_argument("--harness-id", default=None)
+    p.add_argument("--harness-arn", default=None)
+    p.add_argument("--id-file", default="infra/build/harness-id.txt")
+    p.add_argument("--session-id", default=None)
     p.add_argument("--prompt", default="Look up supplier ACME and summarize what you find.")
     p.add_argument("--show-trace", action="store_true")
     p.add_argument("--region", required=True)
     p.add_argument("--profile", default=None)
-    p.set_defaults(func=invoke_agent_e2e)
+    p.set_defaults(func=invoke_harness_e2e)
+
+    p = sub.add_parser("delete-classic-agent")
+    p.add_argument("--agent-name", default="ebs-mcp-agent-dev")
+    p.add_argument("--agent-id", default=None)
+    p.add_argument("--region", required=True)
+    p.add_argument("--profile", default=None)
+    p.set_defaults(func=delete_classic_agent)
 
     args = parser.parse_args()
     args.func(args)

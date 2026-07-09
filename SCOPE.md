@@ -13,7 +13,7 @@ Build a conversational AI agent on **Amazon Bedrock** that lets business users q
 **Interaction flow:**
 
 ```
-User Prompt ─► Bedrock Agent ─► AgentCore Gateway ─► Lambda tool target ─► Oracle EBS
+User Prompt ─► AgentCore Harness ─► AgentCore Gateway ─► Lambda tool target ─► Oracle EBS
    (NL)        (reason/plan)     (MCP + auth)         (EBS logic, VPC)      (ISG REST)
                      ▲                                                          │
                      └──────────────────── response / result ◄─────────────────┘
@@ -24,7 +24,7 @@ User Prompt ─► Bedrock Agent ─► AgentCore Gateway ─► Lambda tool tar
 
 ## 2. In Scope
 
-- A Bedrock agent (foundation model + instructions) that interprets user prompts and decides which tool(s) to call.
+- An AgentCore Harness (foundation model + instructions) that interprets user prompts and decides which tool(s) to call.
 - An MCP server, deployed entirely within the AWS environment, that publishes EBS operations as MCP tools.
 - Secure connectivity from AWS to Oracle EBS over ISG REST (EBS is external to the VPC; reached over the public internet with NAT-IP allow-listing).
 - Authentication, authorization, and auditing across all hops.
@@ -46,7 +46,7 @@ User Prompt ─► Bedrock Agent ─► AgentCore Gateway ─► Lambda tool tar
 | Layer | Component | AWS Service / Tech | Responsibility |
 |-------|-----------|--------------------|----------------|
 | Model | Foundation model | Amazon Bedrock (Claude on Bedrock) | Natural-language reasoning, tool selection |
-| Agent | Agent orchestration | Bedrock AgentCore / Bedrock Agents | Prompt handling, planning, tool invocation, memory |
+| Agent | Agent orchestration | AgentCore Harness | Prompt handling, planning, tool invocation, memory |
 | MCP / tool bridge | MCP Gateway | Bedrock AgentCore Gateway | Implements MCP protocol, inbound auth, tool schemas; invokes the tool Lambda |
 | Tool backend | EBS tool functions | AWS Lambda (Node.js/TS, in VPC) | Hold EBS logic; invoked by the Gateway as a Lambda target |
 | Integration | EBS adapter | ISG REST client | Call EBS Integrated SOA Gateway REST services |
@@ -135,7 +135,7 @@ Each tool has a strict JSON input schema so the agent supplies validated paramet
 |-------|-------------|--------|
 | 0 — Foundations | VPC, NAT, Secrets Manager, KMS, IAM baseline (Terraform) | ✅ built |
 | 1 — Tool Lambda MVP | Read-only EBS tools as an AgentCore Lambda target; ISG client | ✅ built (ISG aliases pending) |
-| 2 — Gateway + agent | AgentCore MCP Gateway + Bedrock agent (`deploy.sh gateway`/`agent`) | ✅ scripted (needs a supporting AWS CLI; real ISG aliases) |
+| 2 — Gateway + harness | AgentCore MCP Gateway + Harness (`deploy.sh gateway`/`harness`) | ✅ scripted (needs real ISG aliases) |
 | 3 — Hardening | Guardrail, KMS, X-Ray, alarms/dashboard, CloudTrail, budget | ✅ built (Cognito/IdP auth pending) |
 | 4 — Expand tools | Full 6-tool read-only set (§5) | ✅ built |
 | 5 — Write-back | Transactional tools (hold release, PO approval) + approval workflow | ⬜ future |
@@ -160,4 +160,4 @@ Still open:
 - **EBS firewall allow-listing** — every NAT Elastic IP (one per AZ in HA mode) must be allow-listed; coordinate the list with the EBS/network team.
 - EBS API performance/throttling under concurrent agent calls.
 - Prompt injection leading to unintended tool calls — mitigated by the Guardrail + strict tool schemas + read-only phase 1.
-- **AgentCore/CLI maturity** — the `bedrock-agentcore-control` / `bedrock-agent` APIs are evolving; `deploy.sh` guards with capability checks + `--dry-run` (min `MIN_AWS_CLI`).
+- **AgentCore API maturity** — the `bedrock-agentcore-control` harness/gateway APIs are evolving; `deploy.sh` uses boto3 via `scripts/agentcore_ops.py`.

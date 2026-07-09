@@ -1,6 +1,6 @@
 # --------------------------------------------------------------------------
 # Bedrock Guardrail (SCOPE.md §6) — prompt-injection filtering + PII masking.
-# Attach `guardrail_id` / `guardrail_version` to the Bedrock agent.
+# Attach `guardrail_id` / `guardrail_version` to gateway policies for the harness.
 # --------------------------------------------------------------------------
 
 resource "aws_bedrock_guardrail" "main" {

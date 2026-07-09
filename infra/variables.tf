@@ -119,6 +119,7 @@ variable "create_gateway" {
   default     = true
 }
 
+
 variable "gateway_auth_type" {
   description = "Inbound auth for the Gateway endpoint (AWS_IAM or CUSTOM_JWT)"
   type        = string

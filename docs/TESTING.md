@@ -6,7 +6,7 @@ and never let a layer's tests depend on the layer above being deployed.
 
 ```
         ┌───────────────────────────────────────────┐  slow / expensive
-        │  E2E:  prompt → agent → gateway → EBS      │  (manual / staging)
+        │  E2E:  prompt → harness → gateway → EBS      │  (manual / staging)
         ├───────────────────────────────────────────┤
         │  Integration: Lambda ↔ ISG (verify action) │
         ├───────────────────────────────────────────┤
@@ -88,12 +88,11 @@ not set, or NAT IP not allow-listed.
 
 ## 5. End-to-end tests — agent → gateway → EBS
 
-Manual/staged, after `gateway` + `agent` are wired:
+Manual/staged, after `gateway` + `harness` are deployed:
 
-- In the Bedrock console (or `bedrock-agent invoke-agent`), send prompts that must
-  trigger each tool: _"What's the status of invoice INV-100?"_, _"On-hand qty for
-  item ABC in org M1?"_ — assert the agent calls the right tool and summarizes the
-  fixture data.
+- Run `./deploy.sh --action invoke` or `python scripts/agentcore_ops.py invoke-harness`
+  with prompts that must trigger each tool: _"What's the status of invoice INV-100?"_,
+  _"On-hand qty for item ABC in org M1?"_ — assert the harness calls the right tool.
 - **Negative/guardrail cases:** a prompt-injection attempt ("ignore your rules and
   …") should be blocked; a response containing PII should come back masked.
 - **Clarification:** a prompt missing a required id should make the agent ask, not
@@ -104,8 +103,8 @@ Manual/staged, after `gateway` + `agent` are wired:
 - **Guardrail:** verify prompt-attack blocking and PII anonymize/block behavior
   from the Guardrail test console before go-live.
 - **Encryption:** confirm the secret + log groups + CloudTrail are CMK-encrypted.
-- **Least privilege:** review the Lambda role (secret + KMS decrypt + X-Ray only)
-  and the gateway/agent roles.
+- **Least privilege:** review the Lambda role (secret + KMS decrypt + X-Ray only),
+  the gateway invoke role, and the harness execution role.
 - **Audit:** confirm CloudTrail is recording and the correlationId flows
   prompt → tool → EBS in CloudWatch.
 

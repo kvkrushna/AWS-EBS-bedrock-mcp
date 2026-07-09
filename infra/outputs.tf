@@ -32,9 +32,15 @@ output "enable_vpc" {
   value       = var.enable_vpc
 }
 
+output "harness_execution_role_arn" {
+  description = "IAM execution role for the AgentCore Harness (used by deploy.sh harness)"
+  value       = aws_iam_role.harness.arn
+}
+
+# Deprecated alias — kept for scripts that still reference agent_role_arn.
 output "agent_role_arn" {
-  description = "IAM role for the Bedrock agent (used by deploy.sh agent)"
-  value       = aws_iam_role.agent.arn
+  description = "Deprecated: use harness_execution_role_arn"
+  value       = aws_iam_role.harness.arn
 }
 
 output "guardrail_id" {
