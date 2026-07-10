@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 800" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 920" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif">
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#5b6b7b"/>
@@ -7,162 +7,185 @@
       <path d="M0,0 L10,5 L0,10 z" fill="#9aa7b4"/>
     </marker>
     <style>
-      .title  { font-size: 26px; font-weight: 700; fill: #1b2a38; }
-      .sub    { font-size: 14px; fill: #5b6b7b; }
+      .title  { font-size: 24px; font-weight: 700; fill: #1b2a38; }
+      .sub    { font-size: 13px; fill: #5b6b7b; }
       .box    { rx: 10; ry: 10; stroke-width: 1.5; }
-      .lbl    { font-size: 15px; font-weight: 600; fill: #1b2a38; }
-      .lbl2   { font-size: 12px; fill: #55606b; }
-      .svc    { font-size: 11px; fill: #7a8794; letter-spacing: .3px; }
+      .lbl    { font-size: 14px; font-weight: 600; fill: #1b2a38; }
+      .lbl2   { font-size: 11px; fill: #55606b; }
+      .svc    { font-size: 10px; fill: #7a8794; letter-spacing: .3px; }
       .flow   { fill: none; stroke: #5b6b7b; stroke-width: 2; }
       .flowb  { fill: none; stroke: #9aa7b4; stroke-width: 1.6; stroke-dasharray: 5 4; }
-      .num    { font-size: 12px; font-weight: 700; fill: #fff; }
+      .num    { font-size: 11px; font-weight: 700; fill: #fff; }
       .zone   { fill: none; stroke-width: 1.6; stroke-dasharray: 7 5; rx: 14; ry: 14; }
-      .zlbl   { font-size: 13px; font-weight: 700; letter-spacing: .5px; }
-      .vbadge { font-size: 12px; font-weight: 700; fill: #fff; letter-spacing: .4px; }
+      .zoneS  { fill: none; stroke-width: 1.6; rx: 14; ry: 14; }
+      .zlbl   { font-size: 12px; font-weight: 700; letter-spacing: .5px; }
+      .vbadge { font-size: 11px; font-weight: 700; fill: #fff; letter-spacing: .4px; }
     </style>
   </defs>
 
-  <rect width="1240" height="800" fill="#f6f8fa"/>
+  <rect width="1400" height="920" fill="#f6f8fa"/>
 
-  <text x="40" y="52" class="title">Bedrock Agent → AgentCore Gateway → Oracle EBS</text>
-  <text x="40" y="76" class="sub">Prompt → Agent → MCP Gateway → Lambda tool target → ISG REST · EBS external to VPC · NAT egress allow-listed</text>
+  <text x="40" y="48" class="title">React Chat UI → Node.js API → Agentic Core → MCP Gateway → Oracle EBS</text>
+  <text x="40" y="72" class="sub">Local dev (Express) or cloud dev (CloudFront + API Gateway) — both invoke Agentic Core with Guardrails</text>
 
-  <!-- Version badge -->
-  <rect x="1076" y="34" width="124" height="26" rx="13" ry="13" fill="#2f7fc0"/>
-  <text x="1138" y="51" text-anchor="middle" class="vbadge">v2.0 · 2026-07-08</text>
+  <rect x="1140" y="30" width="220" height="26" rx="13" ry="13" fill="#2f7fc0"/>
+  <text x="1250" y="47" text-anchor="middle" class="vbadge">v3.2 · Cloud Dev + Local</text>
 
-  <!-- ===================== AWS Cloud zone ===================== -->
-  <rect x="40" y="110" width="900" height="600" class="zone" stroke="#f0a03c"/>
-  <text x="60" y="134" class="zlbl" fill="#d9822b">AWS CLOUD</text>
+  <!-- LOCAL DEV zone -->
+  <rect x="40" y="100" width="420" height="200" class="zone" stroke="#8a5fd0"/>
+  <text x="60" y="122" class="zlbl" fill="#8a5fd0">LOCAL DEV</text>
 
-  <!-- VPC zone -->
-  <rect x="360" y="300" width="560" height="392" class="zone" stroke="#3f8fd0"/>
-  <text x="380" y="324" class="zlbl" fill="#2f7fc0">VPC · 10.42.0.0/16</text>
-
-  <!-- Private subnet zone -->
-  <rect x="384" y="360" width="330" height="200" class="zone" stroke="#7c9cb5"/>
-  <text x="402" y="382" class="zlbl" fill="#5c7c95">PRIVATE SUBNETS</text>
-
-  <!-- ===================== User ===================== -->
   <g>
-    <circle cx="105" cy="230" r="26" fill="#e8eef4" stroke="#5b6b7b" stroke-width="1.5"/>
-    <circle cx="105" cy="221" r="9" fill="#5b6b7b"/>
-    <path d="M88 246 a17 15 0 0 1 34 0 z" fill="#5b6b7b"/>
-    <text x="105" y="286" text-anchor="middle" class="lbl">User</text>
-    <text x="105" y="304" text-anchor="middle" class="lbl2">natural-language</text>
-    <text x="105" y="320" text-anchor="middle" class="lbl2">prompt</text>
+    <rect x="60" y="140" width="130" height="90" class="box" fill="#eef4fb" stroke="#3f8fd0"/>
+    <text x="125" y="165" text-anchor="middle" class="svc">BROWSER</text>
+    <text x="125" y="188" text-anchor="middle" class="lbl">React UI</text>
+    <text x="125" y="208" text-anchor="middle" class="lbl2">localhost:5173</text>
   </g>
 
-  <!-- ===================== Bedrock Agent ===================== -->
   <g>
-    <rect x="150" y="150" width="180" height="120" class="box" fill="#eef4fb" stroke="#3f8fd0"/>
-    <text x="240" y="180" text-anchor="middle" class="svc">AMAZON BEDROCK</text>
-    <text x="240" y="205" text-anchor="middle" class="lbl">Bedrock Agent</text>
-    <text x="240" y="228" text-anchor="middle" class="lbl2">Claude foundation model</text>
-    <text x="240" y="246" text-anchor="middle" class="lbl2">reasoning · tool selection</text>
-    <text x="240" y="262" text-anchor="middle" class="lbl2">+ Guardrails</text>
+    <rect x="250" y="140" width="180" height="90" class="box" fill="#f3eefb" stroke="#8a5fd0"/>
+    <text x="340" y="165" text-anchor="middle" class="svc">LOCAL CHAT API</text>
+    <text x="340" y="188" text-anchor="middle" class="lbl">Node.js Express</text>
+    <text x="340" y="208" text-anchor="middle" class="lbl2">SSE · :8001 · npm run dev</text>
   </g>
 
-  <!-- ===================== AgentCore Gateway ===================== -->
+  <line class="flowb" x1="190" y1="185" x2="248" y2="185" marker-end="url(#arrowBack)"/>
+
+  <!-- CLOUD DEV zone -->
+  <rect x="480" y="100" width="880" height="200" class="zoneS" stroke="#d9822b"/>
+  <text x="500" y="122" class="zlbl" fill="#d9822b">CLOUD DEV (public URL, no custom domain)</text>
+
   <g>
-    <rect x="360" y="150" width="180" height="120" class="box" fill="#eef4fb" stroke="#3f8fd0"/>
-    <text x="450" y="180" text-anchor="middle" class="svc">BEDROCK AGENTCORE</text>
-    <text x="450" y="205" text-anchor="middle" class="lbl">MCP Gateway</text>
-    <text x="450" y="228" text-anchor="middle" class="lbl2">managed MCP protocol</text>
-    <text x="450" y="246" text-anchor="middle" class="lbl2">inbound auth (IAM/JWT)</text>
-    <text x="450" y="262" text-anchor="middle" class="lbl2">tool schemas + discovery</text>
+    <rect x="500" y="140" width="130" height="90" class="box" fill="#eef4fb" stroke="#3f8fd0"/>
+    <text x="565" y="165" text-anchor="middle" class="svc">BROWSER</text>
+    <text x="565" y="188" text-anchor="middle" class="lbl">React UI</text>
+    <text x="565" y="208" text-anchor="middle" class="lbl2">*.cloudfront.net</text>
   </g>
 
-  <!-- ===================== Lambda tool target ===================== -->
   <g>
-    <rect x="430" y="404" width="188" height="118" class="box" fill="#eaf5ef" stroke="#3aa06a"/>
-    <text x="524" y="432" text-anchor="middle" class="svc">AWS LAMBDA · AGENTCORE TARGET</text>
-    <text x="524" y="456" text-anchor="middle" class="lbl">EBS Tool Functions</text>
-    <text x="524" y="478" text-anchor="middle" class="lbl2">Node.js / TypeScript</text>
-    <text x="524" y="494" text-anchor="middle" class="lbl2">get_supplier · get_invoice_status</text>
-    <text x="524" y="510" text-anchor="middle" class="lbl2">get_purchase_order</text>
+    <rect x="660" y="140" width="150" height="90" class="box" fill="#fdf3e6" stroke="#d9822b"/>
+    <text x="735" y="165" text-anchor="middle" class="svc">AMAZON CLOUDFRONT</text>
+    <text x="735" y="188" text-anchor="middle" class="lbl">CDN</text>
+    <text x="735" y="208" text-anchor="middle" class="lbl2">HTTPS public UI URL</text>
   </g>
 
-  <!-- ===================== Secrets Manager ===================== -->
   <g>
-    <rect x="770" y="360" width="130" height="86" class="box" fill="#fdeeee" stroke="#d05a5a"/>
-    <text x="835" y="388" text-anchor="middle" class="svc">SECRETS MANAGER</text>
-    <text x="835" y="410" text-anchor="middle" class="lbl2">EBS ISG</text>
-    <text x="835" y="426" text-anchor="middle" class="lbl2">service-account</text>
-    <text x="835" y="442" text-anchor="middle" class="lbl2">credentials</text>
+    <rect x="840" y="140" width="120" height="90" class="box" fill="#fdf3e6" stroke="#d9822b"/>
+    <text x="900" y="165" text-anchor="middle" class="svc">AMAZON S3</text>
+    <text x="900" y="188" text-anchor="middle" class="lbl">Static UI</text>
+    <text x="900" y="208" text-anchor="middle" class="lbl2">agent-ui/dist upload</text>
   </g>
 
-  <!-- ===================== NAT Gateway ===================== -->
   <g>
-    <rect x="770" y="470" width="130" height="90" class="box" fill="#f3eefb" stroke="#8a5fd0"/>
-    <text x="835" y="498" text-anchor="middle" class="svc">NAT GATEWAY</text>
-    <text x="835" y="520" text-anchor="middle" class="lbl2">Elastic IP</text>
-    <text x="835" y="538" text-anchor="middle" class="lbl2">stable egress —</text>
-    <text x="835" y="554" text-anchor="middle" class="lbl2">allow-listed</text>
+    <rect x="990" y="140" width="160" height="90" class="box" fill="#f3eefb" stroke="#8a5fd0"/>
+    <text x="1070" y="165" text-anchor="middle" class="svc">API GATEWAY HTTP</text>
+    <text x="1070" y="188" text-anchor="middle" class="lbl">Chat API</text>
+    <text x="1070" y="208" text-anchor="middle" class="lbl2">*.execute-api.*</text>
   </g>
 
-  <!-- ===================== CloudWatch ===================== -->
   <g>
-    <rect x="384" y="600" width="516" height="66" class="box" fill="#eef1f4" stroke="#7a8794"/>
-    <text x="642" y="628" text-anchor="middle" class="svc">CLOUDWATCH · X-RAY · CLOUDTRAIL</text>
-    <text x="642" y="650" text-anchor="middle" class="lbl2">structured logs · tracing (correlationId) · audit of every prompt / tool call / EBS request</text>
+    <rect x="1180" y="140" width="160" height="90" class="box" fill="#eaf5ef" stroke="#3aa06a"/>
+    <text x="1260" y="165" text-anchor="middle" class="svc">AWS LAMBDA</text>
+    <text x="1260" y="188" text-anchor="middle" class="lbl">Chat API</text>
+    <text x="1260" y="208" text-anchor="middle" class="lbl2">x-api-key · InvokeHarness</text>
   </g>
 
-  <!-- ===================== Oracle EBS (external) ===================== -->
+  <line class="flow" x1="630" y1="175" x2="658" y2="175" marker-end="url(#arrow)"/>
+  <line class="flow" x1="810" y1="185" x2="838" y2="185" marker-end="url(#arrow)"/>
+  <path class="flow" d="M565 230 C 565 260, 1000 260, 1070 230" marker-end="url(#arrow)"/>
+  <line class="flow" x1="1150" y1="185" x2="1178" y2="185" marker-end="url(#arrow)"/>
+
+  <text x="500" y="268" class="lbl2">VITE_API_URL → API Gateway · VITE_API_KEY · CORS = CloudFront only</text>
+
+  <!-- AWS CLOUD -->
+  <rect x="40" y="330" width="1320" height="520" class="zone" stroke="#f0a03c"/>
+  <text x="60" y="354" class="zlbl" fill="#d9822b">AWS CLOUD</text>
+
+  <!-- Agentic Core -->
   <g>
-    <rect x="1000" y="400" width="200" height="150" class="box" fill="#fdf3e6" stroke="#d9822b"/>
-    <text x="1100" y="430" text-anchor="middle" class="svc">EXTERNAL TO VPC</text>
-    <text x="1100" y="456" text-anchor="middle" class="lbl">Oracle EBS</text>
-    <text x="1100" y="478" text-anchor="middle" class="lbl2">Integrated SOA</text>
-    <text x="1100" y="494" text-anchor="middle" class="lbl2">Gateway (ISG)</text>
-    <text x="1100" y="516" text-anchor="middle" class="lbl2">REST · /webservices/rest</text>
-    <text x="1100" y="532" text-anchor="middle" class="lbl2">HTTP Basic auth</text>
+    <rect x="80" y="390" width="200" height="120" class="box" fill="#eef4fb" stroke="#3f8fd0"/>
+    <text x="180" y="420" text-anchor="middle" class="svc">BEDROCK AGENTCORE</text>
+    <text x="180" y="445" text-anchor="middle" class="lbl">Agentic Core</text>
+    <text x="180" y="468" text-anchor="middle" class="lbl2">Guardrails · agent loop</text>
+    <text x="180" y="486" text-anchor="middle" class="lbl2">understand · pick tools · answer</text>
   </g>
 
-  <!-- ===================== Flow arrows ===================== -->
-  <!-- 1 User -> Agent -->
-  <line class="flow" x1="132" y1="218" x2="149" y2="212" marker-end="url(#arrow)"/>
-  <circle cx="140" cy="176" r="10" fill="#3f8fd0"/><text x="140" y="180" text-anchor="middle" class="num">1</text>
-
-  <!-- 2 Agent -> Gateway -->
-  <line class="flow" x1="330" y1="210" x2="358" y2="210" marker-end="url(#arrow)"/>
-  <circle cx="344" cy="188" r="10" fill="#3f8fd0"/><text x="344" y="192" text-anchor="middle" class="num">2</text>
-
-  <!-- 3 Gateway -> Lambda (invoke tool target) -->
-  <path class="flow" d="M470 270 C 480 340, 510 350, 518 402" marker-end="url(#arrow)"/>
-  <circle cx="500" cy="338" r="10" fill="#3aa06a"/><text x="500" y="342" text-anchor="middle" class="num">3</text>
-  <text x="516" y="392" class="svc" fill="#3aa06a">invoke (IAM)</text>
-
-  <!-- Lambda -> Secrets (fetch creds) -->
-  <path class="flowb" d="M618 435 L768 405" marker-end="url(#arrow)"/>
-  <text x="662" y="404" class="svc" fill="#d05a5a">get creds</text>
-
-  <!-- 4 Lambda -> NAT -->
-  <path class="flow" d="M618 495 L768 510" marker-end="url(#arrow)"/>
-  <circle cx="700" cy="496" r="10" fill="#8a5fd0"/><text x="700" y="500" text-anchor="middle" class="num">4</text>
-
-  <!-- 5 NAT -> EBS (public internet) -->
-  <path class="flow" d="M900 500 L998 490" marker-end="url(#arrow)"/>
-  <circle cx="952" cy="486" r="10" fill="#d9822b"/><text x="952" y="490" text-anchor="middle" class="num">5</text>
-  <text x="915" y="470" class="svc" fill="#d9822b">HTTPS · internet</text>
-
-  <!-- response path (dashed back) -->
-  <path class="flowb" d="M998 465 C 740 300, 630 300, 590 400" marker-end="url(#arrowBack)"/>
-  <text x="720" y="316" class="svc" fill="#9aa7b4">response ← structured JSON</text>
-
-  <!-- logs to cloudwatch -->
-  <path class="flowb" d="M524 522 L560 598" marker-end="url(#arrow)"/>
-
-  <!-- ===================== Legend ===================== -->
+  <!-- Guardrails -->
   <g>
-    <text x="980" y="150" class="zlbl" fill="#1b2a38">REQUEST FLOW</text>
-    <text x="980" y="176" class="lbl2">1  User submits a prompt</text>
-    <text x="980" y="196" class="lbl2">2  Agent picks a tool (MCP)</text>
-    <text x="980" y="216" class="lbl2">3  Gateway invokes Lambda</text>
-    <text x="980" y="236" class="lbl2">4  Egress via NAT (fixed IP)</text>
-    <text x="980" y="256" class="lbl2">5  Call ISG REST over HTTPS</text>
-    <text x="980" y="284" class="svc" fill="#9aa7b4">— — —  response / credentials / logs</text>
+    <rect x="80" y="530" width="200" height="56" class="box" fill="#fdeeee" stroke="#d05a5a"/>
+    <text x="180" y="554" text-anchor="middle" class="svc">BEDROCK GUARDRAILS</text>
+    <text x="180" y="574" text-anchor="middle" class="lbl2">PII mask · prompt injection</text>
   </g>
 
-  <text x="40" y="762" class="svc">Phase 1 · read-only · AgentCore Gateway + Lambda target (no custom MCP server) · v2.0</text>
+  <!-- MCP Gateway -->
+  <g>
+    <rect x="320" y="390" width="200" height="120" class="box" fill="#eef4fb" stroke="#3f8fd0"/>
+    <text x="420" y="420" text-anchor="middle" class="svc">BEDROCK AGENTCORE</text>
+    <text x="420" y="445" text-anchor="middle" class="lbl">MCP Gateway</text>
+    <text x="420" y="468" text-anchor="middle" class="lbl2">tool schemas</text>
+    <text x="420" y="486" text-anchor="middle" class="lbl2">inbound IAM auth</text>
+  </g>
+
+  <!-- VPC -->
+  <rect x="560" y="370" width="400" height="340" class="zone" stroke="#3f8fd0"/>
+  <text x="580" y="394" class="zlbl" fill="#2f7fc0">VPC (optional)</text>
+
+  <!-- Tool Lambda -->
+  <g>
+    <rect x="590" y="430" width="260" height="120" class="box" fill="#eaf5ef" stroke="#3aa06a"/>
+    <text x="720" y="460" text-anchor="middle" class="svc">AWS LAMBDA · AGENTCORE TARGET</text>
+    <text x="720" y="484" text-anchor="middle" class="lbl">EBS Tool Functions</text>
+    <text x="720" y="506" text-anchor="middle" class="lbl2">6 read-only MCP tools</text>
+    <text x="720" y="524" text-anchor="middle" class="lbl2">get_supplier · get_invoice_status · …</text>
+  </g>
+
+  <!-- Secrets -->
+  <g>
+    <rect x="590" y="580" width="120" height="70" class="box" fill="#fdeeee" stroke="#d05a5a"/>
+    <text x="650" y="608" text-anchor="middle" class="svc">SECRETS</text>
+    <text x="650" y="628" text-anchor="middle" class="lbl2">EBS creds</text>
+  </g>
+
+  <!-- Oracle EBS -->
+  <g>
+    <rect x="1020" y="450" width="220" height="150" class="box" fill="#fdf3e6" stroke="#d9822b"/>
+    <text x="1130" y="480" text-anchor="middle" class="svc">EXTERNAL</text>
+    <text x="1130" y="506" text-anchor="middle" class="lbl">Oracle EBS</text>
+    <text x="1130" y="528" text-anchor="middle" class="lbl2">ISG REST</text>
+    <text x="1130" y="550" text-anchor="middle" class="lbl2">/webservices/rest</text>
+  </g>
+
+  <!-- Flow arrows into Agentic Core -->
+  <path class="flowb" d="M340 230 C 280 320, 220 340, 180 388" marker-end="url(#arrowBack)"/>
+  <circle cx="260" cy="310" r="10" fill="#8a5fd0"/><text x="260" y="314" text-anchor="middle" class="num">1a</text>
+
+  <path class="flow" d="M1260 230 C 1200 320, 240 340, 180 388" marker-end="url(#arrow)"/>
+  <circle cx="720" cy="310" r="10" fill="#3aa06a"/><text x="720" y="314" text-anchor="middle" class="num">1b</text>
+
+  <line class="flow" x1="280" y1="450" x2="318" y2="450" marker-end="url(#arrow)"/>
+  <circle cx="299" cy="428" r="10" fill="#3f8fd0"/><text x="299" y="432" text-anchor="middle" class="num">2</text>
+
+  <line class="flow" x1="520" y1="450" x2="588" y2="480" marker-end="url(#arrow)"/>
+  <circle cx="554" cy="450" r="10" fill="#3aa06a"/><text x="554" y="454" text-anchor="middle" class="num">3</text>
+
+  <path class="flow" d="M850 510 L1018 510" marker-end="url(#arrow)"/>
+  <circle cx="934" cy="496" r="10" fill="#d9822b"/><text x="934" y="500" text-anchor="middle" class="num">4</text>
+
+  <path class="flowb" d="M1018 480 C 800 350, 420 350, 180 470" marker-end="url(#arrowBack)"/>
+
+  <line class="flowb" x1="180" y1="510" x2="180" y2="528" marker-end="url(#arrowBack)"/>
+
+  <!-- Legend -->
+  <g>
+    <text x="1020" y="640" class="zlbl" fill="#1b2a38">REQUEST FLOW</text>
+    <text x="1020" y="666" class="lbl2">1a Local: React → Express → Agentic Core</text>
+    <text x="1020" y="686" class="lbl2">1b Cloud: React → API GW → Chat Lambda → Core</text>
+    <text x="1020" y="706" class="lbl2">2  Agentic Core calls Gateway (MCP)</text>
+    <text x="1020" y="726" class="lbl2">3  Gateway invokes EBS tool Lambda</text>
+    <text x="1020" y="746" class="lbl2">4  Lambda calls Oracle EBS ISG</text>
+    <text x="1020" y="774" class="lbl2" fill="#d05a5a">Guardrails filter prompts + responses</text>
+    <text x="1020" y="794" class="lbl2" fill="#d9822b">Cloud: API key + budget alerts for dev</text>
+  </g>
+
+  <text x="40" y="900" class="svc">Phase 1 · read-only · Local + CloudFront/API Gateway dev · Agentic Core + Guardrails · v3.2</text>
 </svg>

@@ -10,6 +10,7 @@ after `terraform apply` (see root README step 4).
 | `aws.config.json` | Your AWS account id / region / CLI profile (used by helper scripts) |
 | `dev.tfvars` | Terraform variable values for the **dev** environment |
 | `ebs.config.example.json` | Reference values for the EBS endpoint (non-secret) |
+| `harness-prompt.txt` | System prompt for the AgentCore Harness |
 
 ## What to fill in
 

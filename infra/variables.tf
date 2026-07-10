@@ -1,7 +1,7 @@
 variable "aws_region" {
   description = "AWS region to deploy into"
   type        = string
-  default     = "us-east-1"
+  default     = "ap-south-1"
 }
 
 variable "aws_profile" {
@@ -27,6 +27,12 @@ variable "default_tags" {
   default     = {}
 }
 
+variable "enable_vpc" {
+  description = "Deploy VPC + NAT and run the tool Lambda in private subnets. When false, Lambda uses default networking (no stable egress IP for EBS allow-listing)."
+  type        = bool
+  default     = false
+}
+
 variable "vpc_cidr" {
   description = "CIDR block for the VPC"
   type        = string
@@ -46,6 +52,12 @@ variable "public_subnet_cidrs" {
 variable "private_subnet_cidrs" {
   description = "CIDR blocks for private subnets (Lambda)"
   type        = list(string)
+}
+
+variable "ebs_mock" {
+  description = "When true, Lambda returns mock EBS fixture data (no real ISG calls)"
+  type        = bool
+  default     = false
 }
 
 variable "ebs_base_url" {
@@ -107,6 +119,7 @@ variable "create_gateway" {
   default     = true
 }
 
+
 variable "gateway_auth_type" {
   description = "Inbound auth for the Gateway endpoint (AWS_IAM or CUSTOM_JWT)"
   type        = string
@@ -119,6 +132,37 @@ variable "enable_cloudtrail" {
   default     = true
 }
 
+variable "enable_cloud_ui" {
+  description = "Deploy public S3/CloudFront UI + API Gateway chat API for cloud dev"
+  type        = bool
+  default     = true
+}
+
+variable "harness_arn" {
+  description = "Agentic Core harness ARN for the chat API (defaults to infra/build/harness-arn.txt when present)"
+  type        = string
+  default     = ""
+}
+
+variable "agent_inference_regions" {
+  description = "Bedrock regions whose foundation models the agent role may invoke (required for cross-region inference profiles such as apac.anthropic.claude-3-haiku-20240307-v1:0)"
+  type        = list(string)
+  default = [
+    "ap-south-1",
+    "ap-southeast-1",
+    "ap-southeast-2",
+    "ap-northeast-1",
+    "ap-northeast-2",
+    "ap-northeast-3",
+  ]
+}
+
 locals {
   name_prefix = "${var.project}-${var.environment}"
+
+  harness_arn_file = "${path.module}/build/harness-arn.txt"
+  harness_arn = var.harness_arn != "" ? var.harness_arn : (
+    fileexists(local.harness_arn_file) ? trimspace(file(local.harness_arn_file)) : ""
+  )
+  cloud_ui_enabled = var.enable_cloud_ui && local.harness_arn != ""
 }

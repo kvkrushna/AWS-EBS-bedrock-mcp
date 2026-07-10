@@ -3,7 +3,7 @@
 # One-time bootstrap of the state bucket + DynamoDB lock table
 # (run once per account/region, before enabling the backend):
 #
-#   REGION=us-east-1
+#   REGION=ap-south-1
 #   BUCKET=ebs-mcp-tfstate-<account-id>
 #   TABLE=ebs-mcp-tflock
 #   aws s3api create-bucket --bucket "$BUCKET" --region "$REGION"
@@ -19,6 +19,6 @@
 
 bucket         = "ebs-mcp-tfstate-REPLACE_ME"
 key            = "ebs-mcp/dev/terraform.tfstate"
-region         = "us-east-1"
+region         = "ap-south-1"
 dynamodb_table = "ebs-mcp-tflock"
 encrypt        = true

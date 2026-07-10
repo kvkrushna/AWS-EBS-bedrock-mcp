@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Environment / secrets (use *.example templates)
+.env
+.env.*
+!.env.example
+config/aws.config.json
+config/backend.hcl
+
+# Legacy (removed — chat API lives in lambdas/src/chat/)
+api/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.idea/
+.vscode/

@@ -1,6 +1,8 @@
 {
-  "ebs_base_url": "https://ebs.internal.example.com:4443",
+  "ebs_base_url": "https://mock-ebs.local",
   "ebs_rest_context": "/webservices/rest",
+  "ebs_mock": true,
   "ebs_auth_type": "basic",
-  "notes": "Non-secret EBS endpoint reference. The username/password go into Secrets Manager, not here. ebs_rest_context is the ISG REST base path."
+  "ebs_username": "ebs-mock-user",
+  "notes": "Non-secret EBS endpoint reference. Credentials go into Secrets Manager. Set ebs_mock=true in dev.tfvars to use in-Lambda fixtures instead of a real ISG host."
 }

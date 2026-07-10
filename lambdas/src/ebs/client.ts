@@ -1,6 +1,7 @@
 import { config } from "../common/config";
 import { getEbsCredentials } from "../common/secrets";
 import { logger } from "../common/logger";
+import { mockEbsGet, mockEbsPost } from "./mock";
 
 /**
  * REST client for Oracle EBS Integrated SOA Gateway (ISG).
@@ -65,6 +66,10 @@ export class EbsClient {
     query: Record<string, string | number | undefined> = {},
     correlationId?: string,
   ): Promise<T> {
+    if (config.ebsMock) {
+      logger.info("ebs_request", { correlationId, method: "GET", path: servicePath, status: 200, ms: 0, mock: true });
+      return mockEbsGet(servicePath, query) as T;
+    }
     return this.send<T>(this.url(servicePath, query), { method: "GET" }, correlationId);
   }
 
@@ -74,6 +79,10 @@ export class EbsClient {
     body: unknown,
     correlationId?: string,
   ): Promise<T> {
+    if (config.ebsMock) {
+      logger.info("ebs_request", { correlationId, method: "POST", path: servicePath, status: 200, ms: 0, mock: true });
+      return mockEbsPost(servicePath, body) as T;
+    }
     return this.send<T>(
       this.url(servicePath, {}),
       { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) },

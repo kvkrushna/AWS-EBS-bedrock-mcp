@@ -1,30 +1,31 @@
 #!/usr/bin/env bash
 #
-# Deployment driver for the Bedrock Agent → AgentCore Gateway (MCP) → Oracle EBS stack.
-# Builds the Lambda bundle, runs Terraform, then wires the AgentCore MCP Gateway.
+# Deployment driver for AgentCore (Harness + Gateway MCP) → Oracle EBS stack.
+# Builds the Lambda bundle, runs Terraform, wires Gateway + Harness.
 #
 # Usage:
 #   ./deploy.sh [--env <name>] [--action <action>] [--skip-build] [--auto-approve] [--dry-run]
 #
-# --dry-run prints the bedrock-agentcore-control / bedrock-agent commands instead
-# of running them — use it to verify flags against your AWS CLI version, since
-# those APIs are still evolving (min tested aws-cli in MIN_AWS_CLI below).
+# --dry-run prints the bedrock-agentcore-control commands instead of running them.
 #
 # Actions:
 #   apply    build Lambda + terraform apply            (default)
 #   plan     build Lambda + terraform plan
 #   secret   store EBS ISG credentials in Secrets Manager
 #   gateway  (re)create the AgentCore MCP Gateway + Lambda tool target (also run by apply)
-#   agent    create the Bedrock agent with the guardrail attached
+#   harness  create/update the AgentCore Harness (deploy.sh / agentcore_ops.py)
 #   verify   test-invoke a tool Lambda through a simulated Gateway call (checks EBS path)
+#   invoke       end-to-end invoke via AgentCore Harness
+#   delete-classic-agent  remove the old Bedrock Agents Classic agent from AWS
 #   output   print terraform outputs
 #   destroy  tear the env down
 #
 # Typical first run:
 #   ./deploy.sh --action apply && ./deploy.sh --action secret \
-#     && ./deploy.sh --action gateway && ./deploy.sh --action agent
+#     && ./deploy.sh --action verify && ./deploy.sh --action invoke
 #
-set -euo pipefail
+set -eu
+(set -o pipefail 2>/dev/null) && set -o pipefail
 
 # --------------------------------------------------------------------------
 # Resolve paths (script is repo root).
@@ -43,8 +44,6 @@ SKIP_BUILD="false"
 AUTO_APPROVE=""
 DRY_RUN="false"
 
-# Minimum AWS CLI that ships the bedrock-agentcore-control / bedrock-agent verbs
-# used by the gateway/agent actions. Bump as the APIs stabilise.
 MIN_AWS_CLI="2.19.0"
 
 while [[ $# -gt 0 ]]; do
@@ -63,14 +62,12 @@ TFVARS="${CONFIG_DIR}/${ENV}.tfvars"
 GATEWAY_TOOLS_FILE="${CONFIG_DIR}/gateway-tools.json"
 GATEWAY_NAME="ebs-mcp-gateway-${ENV}"
 TARGET_NAME="EbsTools"
-# Inbound auth for the Gateway endpoint. AWS_IAM keeps it in-account for the MVP;
-# switch to CUSTOM_JWT (Cognito/your IdP) before non-dev use. See SCOPE.md §6.
 GATEWAY_AUTH_TYPE="AWS_IAM"
 
-# Bedrock agent settings (override AGENT_MODEL_ID for your region's model).
-AGENT_NAME="ebs-mcp-agent-${ENV}"
-AGENT_MODEL_ID="${AGENT_MODEL_ID:-anthropic.claude-3-5-sonnet-20241022-v2:0}"
-AGENT_PROMPT_FILE="${ROOT_DIR}/agent/agent-prompt.txt"
+CLASSIC_AGENT_NAME="ebs-mcp-agent-${ENV}"
+HARNESS_NAME="ebs_mcp_harness_${ENV}"
+HARNESS_MODEL_ID="${HARNESS_MODEL_ID:-apac.anthropic.claude-3-haiku-20240307-v1:0}"
+HARNESS_PROMPT_FILE="${ROOT_DIR}/config/harness-prompt.txt"
 
 # --------------------------------------------------------------------------
 # Helpers.
@@ -82,36 +79,15 @@ require_tool() {
   command -v "$1" >/dev/null 2>&1 || die "Required tool not found on PATH: $1"
 }
 
-# Warn (don't block) if the AWS CLI is older than the version known to carry the
-# evolving bedrock-agentcore-control / bedrock-agent verbs.
 check_aws_cli_version() {
   local ver
   ver="$(aws --version 2>&1 | sed -E 's|.*aws-cli/([0-9.]+).*|\1|')"
   local lowest
   lowest="$(printf '%s\n%s\n' "$MIN_AWS_CLI" "$ver" | sort -V | head -1)"
   if [[ "$ver" != "$MIN_AWS_CLI" && "$lowest" != "$MIN_AWS_CLI" ]]; then
-    log "WARNING: aws-cli ${ver} < ${MIN_AWS_CLI}; the gateway/agent actions may"
-    printf '  reject flags. Run with --dry-run to inspect, or upgrade the AWS CLI.\n'
+    log "WARNING: aws-cli ${ver} < ${MIN_AWS_CLI}; gateway/harness actions may fail."
+    printf '  Upgrade the AWS CLI or use boto3 via scripts/agentcore_ops.py.\n'
   fi
-}
-
-# Verify a specific service subcommand exists in THIS CLI before using it, so a
-# missing/renamed verb fails with clear guidance instead of a raw usage error.
-require_cli_cmd() {
-  local svc="$1" cmd="$2"
-  aws "$svc" "$cmd" help >/dev/null 2>&1 || die \
-    "This AWS CLI has no '${svc} ${cmd}'. Upgrade the AWS CLI (>= ${MIN_AWS_CLI}) or check the current verb name with 'aws ${svc} help'. Use --dry-run to see the intended command."
-}
-
-# Run an aws CLI call — or, under --dry-run, print it and return a placeholder
-# (so command substitution still yields a value for downstream steps).
-awsrun() {
-  if [[ "$DRY_RUN" == "true" ]]; then
-    printf '  [dry-run] aws %s\n' "$*" >&2
-    echo "DRY_RUN_PLACEHOLDER"
-    return 0
-  fi
-  aws "$@"
 }
 
 preflight() {
@@ -120,6 +96,7 @@ preflight() {
   require_tool node
   require_tool npm
   require_tool aws
+  require_tool python
   [[ -f "$TFVARS" ]] || die "Missing var file: $TFVARS (copy from an example and fill it in)"
   if grep -q "REPLACE_ME" "$TFVARS"; then
     die "$TFVARS still contains REPLACE_ME placeholders — fill them in first"
@@ -145,7 +122,6 @@ tf() {
   terraform "$@"
 }
 
-# terraform init, auto-wiring the S3 backend when config/backend.hcl is present.
 tf_init() {
   local backend_args=()
   if [[ -f "${CONFIG_DIR}/backend.hcl" ]]; then
@@ -155,10 +131,6 @@ tf_init() {
   tf init -input=false "${backend_args[@]}"
 }
 
-# --------------------------------------------------------------------------
-# Read AWS profile/region from the tfvars for aws-cli actions.
-# --------------------------------------------------------------------------
-# Extract a scalar value from the tfvars file (BSD/GNU-safe: no \s).
 tfvar() { grep -E "^[[:space:]]*$1[[:space:]]*=" "$TFVARS" | head -1 | sed -E 's/.*=[[:space:]]*"?([^"#]+)"?.*/\1/' | xargs; }
 
 put_secret() {
@@ -177,95 +149,66 @@ put_secret() {
   echo "  Secret '${secret_name}' updated."
 }
 
-# --------------------------------------------------------------------------
-# Create the AgentCore MCP Gateway and register the tool Lambda as a target.
-# This is what actually establishes the Bedrock Agent → MCP → EBS connection.
-#
-# NOTE: the bedrock-agentcore-control API is evolving — if a flag is rejected,
-# check `aws bedrock-agentcore-control help` and adjust. The manual reference is
-# in agent/agent-instructions.md.
-# --------------------------------------------------------------------------
 create_gateway() {
-  local profile region role_arn lambda_arn tools_json target_config gateway_id
+  local profile region role_arn lambda_arn gateway_id
   profile="$(tfvar aws_profile)"
   region="$(tfvar aws_region)"
-
-  require_cli_cmd bedrock-agentcore-control create-gateway
-  require_cli_cmd bedrock-agentcore-control create-gateway-target
   [[ -f "$GATEWAY_TOOLS_FILE" ]] || die "Missing tool schema file: $GATEWAY_TOOLS_FILE"
 
   role_arn="$(tf output -raw gateway_invocation_role_arn)"
   lambda_arn="$(tf output -raw mcp_lambda_arn)"
+  local id_file="${INFRA_DIR}/build/gateway-id.txt"
 
   log "Creating AgentCore MCP Gateway '${GATEWAY_NAME}'"
-  gateway_id="$(awsrun bedrock-agentcore-control create-gateway \
-    --profile "$profile" --region "$region" \
-    --name "$GATEWAY_NAME" \
+  python "${ROOT_DIR}/scripts/agentcore_ops.py" create-gateway \
+    --gateway-name "$GATEWAY_NAME" \
     --role-arn "$role_arn" \
-    --protocol-type MCP \
+    --lambda-arn "$lambda_arn" \
+    --tools-file "$GATEWAY_TOOLS_FILE" \
+    --id-file "$id_file" \
+    --target-name "$TARGET_NAME" \
     --authorizer-type "$GATEWAY_AUTH_TYPE" \
-    --query 'gatewayId' --output text)"
+    --region "$region" \
+    --profile "$profile"
+
+  gateway_id="$(cat "$id_file")"
   echo "  gatewayId=${gateway_id}"
-
-  log "Registering Lambda tool target '${TARGET_NAME}' (${lambda_arn})"
-  tools_json="$(cat "$GATEWAY_TOOLS_FILE")"
-  target_config="$(printf '{"mcp":{"lambda":{"lambdaArn":"%s","toolSchema":{"inlinePayload":%s}}}}' \
-    "$lambda_arn" "$tools_json")"
-
-  awsrun bedrock-agentcore-control create-gateway-target \
-    --profile "$profile" --region "$region" \
-    --gateway-identifier "$gateway_id" \
-    --name "$TARGET_NAME" \
-    --target-configuration "$target_config" >/dev/null
-
-  echo "  Target registered. Attach gateway '${gateway_id}' to your Bedrock agent"
-  echo "  as its tool source (see agent/agent-instructions.md §2)."
 }
 
-# --------------------------------------------------------------------------
-# Create the Bedrock agent with the guardrail attached, using the TF outputs
-# (agent_role_arn, guardrail_id/version). Then attach the AgentCore Gateway as
-# the tool source per agent/agent-instructions.md §2.
-#
-# NOTE: the bedrock-agent API + AgentCore tool wiring is evolving — verify flags
-# against `aws bedrock-agent help` for your CLI version.
-# --------------------------------------------------------------------------
-create_agent() {
-  local profile region role_arn guardrail_id guardrail_ver instruction agent_id
+create_harness() {
+  local profile region role_arn guardrail_id guardrail_ver
   profile="$(tfvar aws_profile)"
   region="$(tfvar aws_region)"
+  [[ -f "$HARNESS_PROMPT_FILE" ]] || die "Missing harness prompt file: $HARNESS_PROMPT_FILE"
 
-  require_cli_cmd bedrock-agent create-agent
-  [[ -f "$AGENT_PROMPT_FILE" ]] || die "Missing agent prompt file: $AGENT_PROMPT_FILE"
+  local gateway_id_file="${INFRA_DIR}/build/gateway-id.txt"
+  [[ -f "$gateway_id_file" ]] || die "Gateway not deployed — run ./deploy.sh --action gateway first"
 
-  role_arn="$(tf output -raw agent_role_arn)"
+  role_arn="$(tf output -raw harness_execution_role_arn)"
   guardrail_id="$(tf output -raw guardrail_id)"
   guardrail_ver="$(tf output -raw guardrail_version)"
-  instruction="$(cat "$AGENT_PROMPT_FILE")"
+  local id_file="${INFRA_DIR}/build/harness-id.txt"
 
-  log "Creating Bedrock agent '${AGENT_NAME}' (model ${AGENT_MODEL_ID})"
-  agent_id="$(awsrun bedrock-agent create-agent \
-    --profile "$profile" --region "$region" \
-    --agent-name "$AGENT_NAME" \
-    --agent-resource-role-arn "$role_arn" \
-    --foundation-model "$AGENT_MODEL_ID" \
-    --instruction "$instruction" \
-    --guardrail-configuration "$(printf '{"guardrailIdentifier":"%s","guardrailVersion":"%s"}' "$guardrail_id" "$guardrail_ver")" \
-    --query 'agent.agentId' --output text)"
-  echo "  agentId=${agent_id}"
+  log "Creating AgentCore Harness '${HARNESS_NAME}' (model ${HARNESS_MODEL_ID})"
+  python "${ROOT_DIR}/scripts/agentcore_ops.py" create-harness \
+    --harness-name "$HARNESS_NAME" \
+    --role-arn "$role_arn" \
+    --gateway-id-file "$gateway_id_file" \
+    --gateway-tool-name "$TARGET_NAME" \
+    --model-id "$HARNESS_MODEL_ID" \
+    --guardrail-id "$guardrail_id" \
+    --guardrail-version "$guardrail_ver" \
+    --prompt-file "$HARNESS_PROMPT_FILE" \
+    --id-file "$id_file" \
+    --region "$region" \
+    --profile "$profile"
 
-  echo "  Agent created with guardrail ${guardrail_id}:${guardrail_ver}."
-  echo "  Next: attach the AgentCore Gateway '${GATEWAY_NAME}' as the agent's MCP"
-  echo "  tool source, then 'aws bedrock-agent prepare-agent --agent-id ${agent_id}'"
-  echo "  (see agent/agent-instructions.md §2)."
+  echo "  harnessId=$(cat "$id_file")"
+  if [[ -f "${INFRA_DIR}/build/harness-arn.txt" ]]; then
+    echo "  harnessArn=$(cat "${INFRA_DIR}/build/harness-arn.txt")"
+  fi
 }
 
-# --------------------------------------------------------------------------
-# Test-invoke a tool Lambda the same way the Gateway would (tool name in the
-# client context), to confirm the Lambda → EBS ISG path end-to-end.
-#   ./deploy.sh --action verify            # defaults to get_supplier
-#   TOOL=get_purchase_order ARGS='{"poNumber":"12345"}' ./deploy.sh --action verify
-# --------------------------------------------------------------------------
 verify_tool() {
   local profile region fn tool args client_ctx out
   profile="$(tfvar aws_profile)"
@@ -275,7 +218,6 @@ verify_tool() {
   args="${ARGS:-{\"supplierName\":\"ACME\"}}"
 
   log "Invoking '${fn}' as tool '${tool}' (simulated Gateway call)"
-  # Gateway passes the tool name via clientContext.custom.bedrockAgentCoreToolName.
   client_ctx="$(printf '{"custom":{"bedrockAgentCoreToolName":"%s___%s"}}' "$TARGET_NAME" "$tool" | base64)"
   out="$(mktemp)"
   aws lambda invoke \
@@ -285,6 +227,33 @@ verify_tool() {
     --payload "$args" --cli-binary-format raw-in-base64-out \
     "$out" >/dev/null
   echo "  Response:"; cat "$out"; echo; rm -f "$out"
+}
+
+invoke_harness() {
+  local profile region prompt
+  profile="$(tfvar aws_profile)"
+  region="$(tfvar aws_region)"
+  prompt="${PROMPT:-Look up supplier ACME and summarize what you find.}"
+
+  log "Invoking AgentCore Harness end-to-end"
+  python "${ROOT_DIR}/scripts/agentcore_ops.py" invoke-harness \
+    --id-file "${INFRA_DIR}/build/harness-id.txt" \
+    --prompt "$prompt" \
+    --region "$region" \
+    --profile "$profile" \
+    ${SHOW_TRACE:+--show-trace}
+}
+
+delete_classic_agent() {
+  local profile region
+  profile="$(tfvar aws_profile)"
+  region="$(tfvar aws_region)"
+
+  log "Deleting Bedrock Agents Classic '${CLASSIC_AGENT_NAME}'"
+  python "${ROOT_DIR}/scripts/agentcore_ops.py" delete-classic-agent \
+    --agent-name "$CLASSIC_AGENT_NAME" \
+    --region "$region" \
+    --profile "$profile"
 }
 
 # --------------------------------------------------------------------------
@@ -307,11 +276,14 @@ case "$ACTION" in
     cat <<EOF
 
 Next steps:
-  1. ./deploy.sh --env ${ENV} --action secret     # store EBS credentials
-  2. Give ALL 'nat_allowlist_ips' (above) to the EBS/ISG firewall team to allow-list.
-  3. ./deploy.sh --env ${ENV} --action gateway    # (re)create the MCP Gateway if it was skipped
-  4. ./deploy.sh --env ${ENV} --action agent      # create the Bedrock agent + guardrail
-  5. ./deploy.sh --env ${ENV} --action verify     # test the Lambda → EBS path
+  1. ./deploy.sh --env ${ENV} --action harness     # create AgentCore Harness
+  2. ./deploy.sh --env ${ENV} --action apply       # second apply: cloud UI if enable_cloud_ui=true
+  3. ./deploy.sh --env ${ENV} --action secret      # store EBS credentials (when using real EBS)
+  4. If enable_vpc=true, give ALL 'nat_allowlist_ips' to the EBS/ISG firewall team.
+  5. ./deploy.sh --env ${ENV} --action verify      # test the Lambda → EBS path
+  6. ./deploy.sh --env ${ENV} --action invoke      # end-to-end AgentCore test
+  7. scripts/deploy-cloud-ui.ps1                   # build + upload React UI (cloud dev)
+  8. ./deploy.sh --env ${ENV} --action delete-classic-agent  # remove old Classic agent (if any)
 EOF
     ;;
   destroy)
@@ -325,8 +297,6 @@ EOF
     put_secret
     ;;
   gateway)
-    # The gateway is managed by Terraform (null_resource.gateway); re-run it.
-    # Falls back to the standalone CLI path if create_gateway=false.
     tf_init
     if tf state list 2>/dev/null | grep -q 'null_resource.gateway'; then
       tf apply -var-file="$TFVARS" -target='null_resource.gateway[0]' $AUTO_APPROVE
@@ -334,14 +304,21 @@ EOF
       create_gateway
     fi
     ;;
-  agent)
-    create_agent
+  harness)
+    tf_init
+    create_harness
     ;;
   verify)
     verify_tool
     ;;
+  invoke)
+    invoke_harness
+    ;;
+  delete-classic-agent)
+    delete_classic_agent
+    ;;
   *)
-    die "Unknown action: ${ACTION} (use plan|apply|destroy|output|secret|gateway|agent|verify)"
+    die "Unknown action: ${ACTION} (use plan|apply|destroy|output|secret|gateway|harness|verify|invoke|delete-classic-agent)"
     ;;
 esac
 

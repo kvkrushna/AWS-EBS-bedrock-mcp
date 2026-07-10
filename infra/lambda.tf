@@ -26,9 +26,12 @@ resource "aws_lambda_function" "mcp" {
   filename         = data.archive_file.mcp.output_path
   source_code_hash = data.archive_file.mcp.output_base64sha256
 
-  vpc_config {
-    subnet_ids         = aws_subnet.private[*].id
-    security_group_ids = [aws_security_group.lambda.id]
+  dynamic "vpc_config" {
+    for_each = var.enable_vpc ? [1] : []
+    content {
+      subnet_ids         = aws_subnet.private[*].id
+      security_group_ids = [aws_security_group.lambda[0].id]
+    }
   }
 
   tracing_config {
@@ -40,12 +43,15 @@ resource "aws_lambda_function" "mcp" {
       EBS_BASE_URL     = var.ebs_base_url
       EBS_REST_CONTEXT = var.ebs_rest_context
       EBS_SECRET_ARN   = aws_secretsmanager_secret.ebs.arn
-      MCP_SERVER_NAME  = "${local.name_prefix}-mcp-server"
+      EBS_MOCK         = var.ebs_mock ? "true" : "false"
+      MCP_SERVER_NAME  = "${local.name_prefix}-ebs-tools"
       LOG_LEVEL        = "info"
+      MASK_PII         = "true"
     }
   }
 
   depends_on = [
+    aws_iam_role_policy_attachment.lambda_basic,
     aws_iam_role_policy_attachment.lambda_vpc,
     aws_cloudwatch_log_group.mcp,
   ]
