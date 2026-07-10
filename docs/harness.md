@@ -34,8 +34,8 @@ Terraform outputs:
 
 The harness is created by `scripts/agentcore_ops.py create-harness` with:
 
-- **Model:** `HARNESS_MODEL_ID` env var (default: `apac.amazon.nova-pro-v1:0`)
-- **System prompt:** `agent/agent-prompt.txt`
+- **Model:** `HARNESS_MODEL_ID` env var (default: `apac.anthropic.claude-3-haiku-20240307-v1:0` — low cost)
+- **System prompt:** `config/harness-prompt.txt`
 - **Tools:** AgentCore Gateway (`EbsTools` target) attached as `agentcore_gateway` tool
 - **Allowed tools:** `@EbsTools/*` (EBS tools only — no shell/file_operations)
 
@@ -45,7 +45,7 @@ Manual equivalent:
 aws bedrock-agentcore-control create-harness \
   --harness-name ebs_mcp_harness_dev \
   --execution-role-arn "$HARNESS_EXECUTION_ROLE_ARN" \
-  --model '{"bedrockModelConfig":{"modelId":"apac.amazon.nova-pro-v1:0"}}' \
+  --model '{"bedrockModelConfig":{"modelId":"apac.anthropic.claude-3-haiku-20240307-v1:0"}}' \
   --system-prompt '[{"text":"..."}]' \
   --tools '[{"type":"agentcore_gateway","name":"EbsTools","config":{"agentCoreGateway":{"gatewayArn":"'"$GATEWAY_ARN"'","outboundAuth":{"awsIam":{}}}}}]}' \
   --allowed-tools '["@EbsTools/*"]'
@@ -62,7 +62,7 @@ python scripts/agentcore_ops.py invoke-harness \
 
 ## System prompt
 
-See `agent/agent-prompt.txt` for the full instructions. Summary:
+See `config/harness-prompt.txt` for the full instructions. Summary:
 
 > You are an Oracle EBS assistant for internal finance and procurement users.
 > Answer questions by calling the available tools — never invent EBS data.
@@ -86,9 +86,13 @@ direct agent attachment. See `infra/guardrail.tf` and [SCOPE.md](../SCOPE.md) §
 
 ## Foundation model
 
+Default (low cost): **`apac.anthropic.claude-3-haiku-20240307-v1:0`** — Claude 3 Haiku; cheapest Anthropic option, fast, good for tool-calling assistants.
+
+Upgrade options: `global.anthropic.claude-sonnet-4-6` (enterprise) · `apac.amazon.nova-micro-v1:0` (AWS Nova, very low cost)
+
 Override before deploy (PowerShell):
 
 ```powershell
-$env:HARNESS_MODEL_ID = "apac.amazon.nova-pro-v1:0"
+$env:HARNESS_MODEL_ID = "apac.anthropic.claude-3-haiku-20240307-v1:0"
 ./deploy.sh --action harness
 ```

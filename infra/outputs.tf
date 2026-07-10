@@ -63,3 +63,29 @@ output "vpc_id" {
 output "private_subnet_ids" {
   value = var.enable_vpc ? aws_subnet.private[*].id : []
 }
+
+output "cloudfront_ui_url" {
+  description = "Public HTTPS URL for the React chat UI (CloudFront, no custom domain)"
+  value       = local.cloud_ui_enabled ? "https://${aws_cloudfront_distribution.ui[0].domain_name}" : null
+}
+
+output "chat_api_url" {
+  description = "Public HTTPS URL for the Node.js chat API (API Gateway)"
+  value       = local.cloud_ui_enabled ? aws_apigatewayv2_api.chat[0].api_endpoint : null
+}
+
+output "ui_bucket_name" {
+  description = "S3 bucket for the React agent UI static files (upload agent-ui/dist here)"
+  value       = local.cloud_ui_enabled ? aws_s3_bucket.ui[0].id : null
+}
+
+output "cloudfront_distribution_id" {
+  description = "CloudFront distribution id (for cache invalidation after UI upload)"
+  value       = local.cloud_ui_enabled ? aws_cloudfront_distribution.ui[0].id : null
+}
+
+output "chat_api_key" {
+  description = "API key for cloud chat API (sent as x-api-key header; embedded in UI build)"
+  value       = local.cloud_ui_enabled ? random_password.chat_api_key[0].result : null
+  sensitive   = true
+}

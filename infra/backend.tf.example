@@ -14,7 +14,7 @@ terraform {
     # Values supplied via -backend-config=../config/backend.hcl
     # bucket         = "..."
     # key            = "ebs-mcp/dev/terraform.tfstate"
-    # region         = "us-east-1"
+    # region         = "ap-south-1"
     # dynamodb_table = "..."
     # encrypt        = true
   }

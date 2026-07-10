@@ -4,3 +4,4 @@ build/
 *.tfstate
 *.tfstate.*
 crash.log
+*.tfvars.local

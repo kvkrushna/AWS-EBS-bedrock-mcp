@@ -1,8 +1,8 @@
 # Project Scope — AWS Bedrock Agent ↔ Oracle EBS via MCP Server
 
 **Author:** vamshikrushna.kandala@test.com
-**Date:** 2026-07-07
-**Status:** Draft v1
+**Date:** 2026-07-10
+**Status:** Draft v2
 
 ---
 
@@ -13,17 +13,29 @@ Build a conversational AI agent on **Amazon Bedrock** that lets business users q
 **Interaction flow:**
 
 ```
-User Prompt ─► AgentCore Harness ─► AgentCore Gateway ─► Lambda tool target ─► Oracle EBS
-   (NL)        (reason/plan)     (MCP + auth)         (EBS logic, VPC)      (ISG REST)
-                     ▲                                                          │
-                     └──────────────────── response / result ◄─────────────────┘
+React Chat UI ─► Node.js Chat API ─► Agentic Core (Harness + Guardrails)
+                                              │
+                                              ▼
+                                    AgentCore Gateway ─► Lambda tool target ─► Oracle EBS
+                                       (MCP + auth)      (EBS logic, VPC)        (ISG REST)
+                                              ▲                                      │
+                                              └──────── response / result ◄──────────┘
 ```
+
+**Access modes:**
+
+| Mode | UI | Chat API | Notes |
+|------|----|----------|-------|
+| Local dev | React (`localhost:5173`) | Express SSE (`:8001`) | `npm run dev` in `agent-ui/` + `npm run dev:chat` in `lambdas/` |
+| Cloud dev | React (CloudFront) | API Gateway → Chat Lambda | S3 + CloudFront + HTTP API; API key + CORS |
 
 
 ---
 
 ## 2. In Scope
 
+- A **React chat UI** (`agent-ui/`) for natural-language prompts with streaming responses.
+- A **Chat API** (`lambdas/src/chat/`) that invokes Agentic Core — Express for local dev, Lambda + API Gateway for cloud dev.
 - An AgentCore Harness (foundation model + instructions) that interprets user prompts and decides which tool(s) to call.
 - An MCP server, deployed entirely within the AWS environment, that publishes EBS operations as MCP tools.
 - Secure connectivity from AWS to Oracle EBS over ISG REST (EBS is external to the VPC; reached over the public internet with NAT-IP allow-listing).
@@ -34,7 +46,7 @@ User Prompt ─► AgentCore Harness ─► AgentCore Gateway ─► Lambda tool
 
 - Modifying Oracle EBS core modules or customizations inside EBS.
 - Write-back / transactional posting to EBS (phase 1 is **read-only**; writes deferred to phase 2).
-- Front-end chat UI beyond a minimal test harness (Slack/Teams/web UI is a later phase).
+- Enterprise chat channels (Slack/Teams) and production-grade end-user auth (Cognito/IdP) — deferred until beyond cloud-dev testing.
 - Fine-tuning or custom-training a foundation model.
 
 ---
@@ -45,8 +57,11 @@ User Prompt ─► AgentCore Harness ─► AgentCore Gateway ─► Lambda tool
 
 | Layer | Component | AWS Service / Tech | Responsibility |
 |-------|-----------|--------------------|----------------|
+| Presentation | React chat UI | Vite + React (`agent-ui/`) | Browser chat interface; SSE streaming |
+| Presentation | Chat API | Node.js Express (local) / Lambda + API Gateway (cloud) | Invoke Agentic Core; stream responses to UI |
+| Presentation | Static UI hosting | S3 + CloudFront (cloud dev) | Public HTTPS URL for React build (`enable_cloud_ui`) |
 | Model | Foundation model | Amazon Bedrock (Claude on Bedrock) | Natural-language reasoning, tool selection |
-| Agent | Agent orchestration | AgentCore Harness | Prompt handling, planning, tool invocation, memory |
+| Agent | Agent orchestration | AgentCore Harness + Guardrails | Prompt handling, planning, tool invocation, PII/injection filtering |
 | MCP / tool bridge | MCP Gateway | Bedrock AgentCore Gateway | Implements MCP protocol, inbound auth, tool schemas; invokes the tool Lambda |
 | Tool backend | EBS tool functions | AWS Lambda (Node.js/TS, in VPC) | Hold EBS logic; invoked by the Gateway as a Lambda target |
 | Integration | EBS adapter | ISG REST client | Call EBS Integrated SOA Gateway REST services |
@@ -88,6 +103,22 @@ Network path from AWS to EBS:
   (Terraform output `nat_allowlist_ip`).
 - TLS enforced end-to-end; validate the ISG server certificate.
 
+### 4.4 Chat UI / API hosting decision
+
+> **Decision (v2):** **React UI + Node.js Chat API** with two deployment modes.
+> Local dev uses Express on the developer machine; cloud dev uses S3 + CloudFront
+> for the UI and API Gateway + Lambda for the API. Both modes call the same
+> Agentic Core harness via `InvokeHarness`. See `agent-ui/`, `lambdas/src/chat/`, and
+> `infra/chat_ui.tf`.
+
+_Alternatives considered: direct browser-to-AgentCore calls (blocked by IAM/CORS);
+a custom domain + Cognito for cloud dev (deferred until production)._
+
+Cloud dev security controls (testing only):
+- **API key** — random 32-char key on Chat Lambda (`x-api-key` header, embedded in UI build).
+- **CORS** — API allows only the CloudFront origin.
+- **Budget alerts** — `alarm_email` in `config/dev.tfvars`.
+
 ---
 
 ## 5. Initial Use Cases (Phase 1 — read-only)
@@ -109,7 +140,8 @@ Each tool has a strict JSON input schema so the agent supplies validated paramet
 
 ## 6. Security & Compliance
 
-- **Identity:** end-user auth (Cognito / IdP) before reaching the agent. _Pending — gateway inbound auth is `AWS_IAM` today; Cognito/IdP not yet wired._
+- **Identity (cloud dev):** API key on Chat API + CORS lockdown to CloudFront origin. ✅ _(testing only)_
+- **Identity (production):** end-user auth (Cognito / IdP) before reaching the agent. _Pending — gateway inbound auth is `AWS_IAM` today; Cognito/IdP not yet wired._
 - **Agent → MCP:** AgentCore Gateway handles inbound auth (IAM/JWT) and per-tool authorization. ✅ IAM.
 - **MCP → EBS:** service account with least-privilege EBS responsibility; credentials in **AWS Secrets Manager**. ✅
 - **Network:** MCP Lambda in **private subnets** with egress via **NAT**; EBS is external and reached over the **public internet** (HTTPS). The NAT Elastic IP(s) are allow-listed on the EBS firewall. No VPN/Direct Connect. ✅
@@ -138,13 +170,16 @@ Each tool has a strict JSON input schema so the agent supplies validated paramet
 | 2 — Gateway + harness | AgentCore MCP Gateway + Harness (`deploy.sh gateway`/`harness`) | ✅ scripted (needs real ISG aliases) |
 | 3 — Hardening | Guardrail, KMS, X-Ray, alarms/dashboard, CloudTrail, budget | ✅ built (Cognito/IdP auth pending) |
 | 4 — Expand tools | Full 6-tool read-only set (§5) | ✅ built |
-| 5 — Write-back | Transactional tools (hold release, PO approval) + approval workflow | ⬜ future |
-| 6 — UX | Chat channel integration (web/Slack/Teams) | ⬜ future |
+| 5 — Web chat UX | React UI + Chat API (local + cloud dev via CloudFront/API Gateway) | ✅ built |
+| 6 — Write-back | Transactional tools (hold release, PO approval) + approval workflow | ⬜ future |
+| 7 — Enterprise UX | Slack/Teams integration; Cognito/IdP login for production | ⬜ future |
 
 ---
 
 **Resolved:** EBS is **external to the VPC**, reached via **ISG REST** over the public
-internet (§4.3); MCP host = **AgentCore Gateway + Lambda tool targets** (§4.2).
+internet (§4.3); MCP host = **AgentCore Gateway + Lambda tool targets** (§4.2);
+chat access = **React UI + Node.js Chat API** with local Express and cloud
+CloudFront/API Gateway modes (§4.4).
 
 Still open:
 1. **ISG service aliases** — the real deployed aliases/methods (tools use `XX_*_SVC` placeholders) and GET vs. POST per service.

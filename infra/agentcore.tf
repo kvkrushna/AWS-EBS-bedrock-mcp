@@ -2,7 +2,7 @@
 # Amazon Bedrock AgentCore Gateway integration.
 #
 # The Gateway itself is created outside Terraform (bedrock-agentcore APIs are
-# not yet in the AWS provider) — see agent/agent-instructions.md for the CLI
+# not yet in the AWS provider) — see docs/harness.md for the CLI
 # steps. Terraform provisions the IAM role the Gateway assumes to invoke the
 # tool Lambda, plus a resource-based permission as a belt-and-braces grant.
 #

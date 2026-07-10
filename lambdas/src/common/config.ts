@@ -14,6 +14,6 @@ export const config = {
   ebsMock: process.env.EBS_MOCK === "true",
   serverName: process.env.MCP_SERVER_NAME ?? "ebs-mcp-server",
   serverVersion: "0.1.0",
-  region: process.env.AWS_REGION ?? "us-east-1",
+  region: process.env.AWS_REGION ?? "ap-south-1",
   maskPii: process.env.MASK_PII !== "false",
 };

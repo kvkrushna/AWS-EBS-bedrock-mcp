@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 // Minimal env so config.ts doesn't throw on import.
 process.env.EBS_BASE_URL ??= "https://ebs.example.com";
-process.env.EBS_SECRET_ARN ??= "arn:aws:secretsmanager:us-east-1:0:secret:x";
+process.env.EBS_SECRET_ARN ??= "arn:aws:secretsmanager:ap-south-1:0:secret:x";
 
 import { normalizeToolName, resolveTool } from "./dispatch";
 

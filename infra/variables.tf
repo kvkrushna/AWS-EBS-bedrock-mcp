@@ -1,7 +1,7 @@
 variable "aws_region" {
   description = "AWS region to deploy into"
   type        = string
-  default     = "us-east-1"
+  default     = "ap-south-1"
 }
 
 variable "aws_profile" {
@@ -132,8 +132,20 @@ variable "enable_cloudtrail" {
   default     = true
 }
 
+variable "enable_cloud_ui" {
+  description = "Deploy public S3/CloudFront UI + API Gateway chat API for cloud dev"
+  type        = bool
+  default     = true
+}
+
+variable "harness_arn" {
+  description = "Agentic Core harness ARN for the chat API (defaults to infra/build/harness-arn.txt when present)"
+  type        = string
+  default     = ""
+}
+
 variable "agent_inference_regions" {
-  description = "Bedrock regions whose foundation models the agent role may invoke (required for cross-region inference profiles such as apac.amazon.nova-pro-v1:0)"
+  description = "Bedrock regions whose foundation models the agent role may invoke (required for cross-region inference profiles such as apac.anthropic.claude-3-haiku-20240307-v1:0)"
   type        = list(string)
   default = [
     "ap-south-1",
@@ -147,4 +159,10 @@ variable "agent_inference_regions" {
 
 locals {
   name_prefix = "${var.project}-${var.environment}"
+
+  harness_arn_file = "${path.module}/build/harness-arn.txt"
+  harness_arn = var.harness_arn != "" ? var.harness_arn : (
+    fileexists(local.harness_arn_file) ? trimspace(file(local.harness_arn_file)) : ""
+  )
+  cloud_ui_enabled = var.enable_cloud_ui && local.harness_arn != ""
 }

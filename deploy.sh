@@ -14,7 +14,6 @@
 #   secret   store EBS ISG credentials in Secrets Manager
 #   gateway  (re)create the AgentCore MCP Gateway + Lambda tool target (also run by apply)
 #   harness  create/update the AgentCore Harness (deploy.sh / agentcore_ops.py)
-#   agent    deprecated alias for harness
 #   verify   test-invoke a tool Lambda through a simulated Gateway call (checks EBS path)
 #   invoke       end-to-end invoke via AgentCore Harness
 #   delete-classic-agent  remove the old Bedrock Agents Classic agent from AWS
@@ -67,8 +66,8 @@ GATEWAY_AUTH_TYPE="AWS_IAM"
 
 CLASSIC_AGENT_NAME="ebs-mcp-agent-${ENV}"
 HARNESS_NAME="ebs_mcp_harness_${ENV}"
-HARNESS_MODEL_ID="${HARNESS_MODEL_ID:-apac.amazon.nova-pro-v1:0}"
-HARNESS_PROMPT_FILE="${ROOT_DIR}/agent/agent-prompt.txt"
+HARNESS_MODEL_ID="${HARNESS_MODEL_ID:-apac.anthropic.claude-3-haiku-20240307-v1:0}"
+HARNESS_PROMPT_FILE="${ROOT_DIR}/config/harness-prompt.txt"
 
 # --------------------------------------------------------------------------
 # Helpers.
@@ -277,12 +276,14 @@ case "$ACTION" in
     cat <<EOF
 
 Next steps:
-  1. ./deploy.sh --env ${ENV} --action secret     # store EBS credentials
-  2. If enable_vpc=true, give ALL 'nat_allowlist_ips' to the EBS/ISG firewall team.
-  3. ./deploy.sh --env ${ENV} --action harness     # create AgentCore Harness
-  4. ./deploy.sh --env ${ENV} --action verify      # test the Lambda → EBS path
-  5. ./deploy.sh --env ${ENV} --action invoke      # end-to-end AgentCore test
-  6. ./deploy.sh --env ${ENV} --action delete-classic-agent  # remove old Classic agent
+  1. ./deploy.sh --env ${ENV} --action harness     # create AgentCore Harness
+  2. ./deploy.sh --env ${ENV} --action apply       # second apply: cloud UI if enable_cloud_ui=true
+  3. ./deploy.sh --env ${ENV} --action secret      # store EBS credentials (when using real EBS)
+  4. If enable_vpc=true, give ALL 'nat_allowlist_ips' to the EBS/ISG firewall team.
+  5. ./deploy.sh --env ${ENV} --action verify      # test the Lambda → EBS path
+  6. ./deploy.sh --env ${ENV} --action invoke      # end-to-end AgentCore test
+  7. scripts/deploy-cloud-ui.ps1                   # build + upload React UI (cloud dev)
+  8. ./deploy.sh --env ${ENV} --action delete-classic-agent  # remove old Classic agent (if any)
 EOF
     ;;
   destroy)
@@ -303,7 +304,7 @@ EOF
       create_gateway
     fi
     ;;
-  harness|agent)
+  harness)
     tf_init
     create_harness
     ;;
@@ -316,15 +317,8 @@ EOF
   delete-classic-agent)
     delete_classic_agent
     ;;
-  agentcore)
-    build_lambda
-    tf_init
-    tf apply -var-file="$TFVARS" $AUTO_APPROVE
-    log "Outputs"
-    tf output
-    ;;
   *)
-    die "Unknown action: ${ACTION} (use plan|apply|destroy|output|secret|gateway|harness|agentcore|verify|invoke|delete-classic-agent)"
+    die "Unknown action: ${ACTION} (use plan|apply|destroy|output|secret|gateway|harness|verify|invoke|delete-classic-agent)"
     ;;
 esac
 
